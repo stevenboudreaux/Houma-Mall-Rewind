@@ -1,0 +1,55 @@
+{
+ "id": "u_millers_outpost",
+ "period": 1995,
+ "status": "option",
+ "crowd": true,
+ "rocketbox": {
+  "person": "Adults/Male_Adult_05",
+  "heavy": 0.0
+ },
+ "resting_face": {
+  "EyeWideLeft": 0.2,
+  "EyeWideRight": 0.2
+ },
+ "tone": {
+  "warm": 0.15,
+  "cheeks": 0.25,
+  "nose": 0.2
+ },
+ "eyes": {
+  "iris_scale": 1.25,
+  "iris_gain": 1.3,
+  "catchlight": 0.85
+ },
+ "lod1_tris": 5600,
+ "repaint": {
+  "map": [
+   {
+    "from": "#c8a878",
+    "to": "#46618F",
+    "detail": 1.0,
+    "regions": [
+     "top",
+     "legs"
+    ]
+   },
+   {
+    "from": "#3a4a28",
+    "regions": [
+     "top",
+     "legs"
+    ]
+   },
+   {
+    "from": "#4a3828",
+    "to": "#2A3550",
+    "detail": 1.0,
+    "regions": [
+     "top",
+     "legs"
+    ]
+   }
+  ],
+  "skin_by": "region"
+ }
+}

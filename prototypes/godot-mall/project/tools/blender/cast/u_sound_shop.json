@@ -1,0 +1,51 @@
+{
+ "id": "u_sound_shop",
+ "period": 1995,
+ "status": "option",
+ "crowd": true,
+ "rocketbox": {
+  "person": "Adults/Male_Adult_12",
+  "heavy": 0.0
+ },
+ "resting_face": {
+  "EyeWideLeft": 0.2,
+  "EyeWideRight": 0.2
+ },
+ "tone": {
+  "warm": 0.15,
+  "cheeks": 0.25,
+  "nose": 0.2
+ },
+ "eyes": {
+  "iris_scale": 1.25,
+  "iris_gain": 1.3,
+  "catchlight": 0.85
+ },
+ "lod1_tris": 5600,
+ "repaint": {
+  "map": [
+   {
+    "from": "#e8e8e8",
+    "to": "#1c1c1e",
+    "detail": 1.0,
+    "regions": [
+     "top"
+    ]
+   },
+   {
+    "from": "#4a6080",
+    "regions": [
+     "top",
+     "legs"
+    ]
+   },
+   {
+    "from": "#1a2028",
+    "regions": [
+     "top",
+     "legs"
+    ]
+   }
+  ]
+ }
+}
