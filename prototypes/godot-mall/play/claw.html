@@ -100,6 +100,33 @@
 <div id="inv"><button class="ghost close" id="invclose">Close</button><div class="wrap"><h2>YOUR PRIZES</h2><div class="sub" id="invsub"></div><ul id="invlist"></ul></div></div>
 <div id="load"><h1 id="ltitle">CLAW</h1><div class="sub" id="lsub">Pocket Change &middot; claw machine</div>
   <div class="track"><div class="bar" id="lbar"></div></div><div class="err" id="lerr"></div></div>
+<script>
+// Start-up failures made visible: on the loading card, and in "mall.claw-error", a key the app's shell keeps
+// (shell.html syncs "mall.*"), so a failure inside the app's web view can be read without its console.
+(function () {
+  var seen = [];
+  function say(msg) {
+    if (window.__clawBooted || seen.length >= 6) return;
+    seen.push(String(msg).slice(0, 300));
+    try { document.getElementById('lerr').textContent = seen.join(' | '); } catch (e) {}
+    try { localStorage.setItem('mall.claw-error', JSON.stringify({ when: Date.now(), agent: navigator.userAgent, errors: seen })); } catch (e) {}
+  }
+  window.__clawSay = say;
+  window.addEventListener('error', function (e) {
+    var t = e.target;
+    if (t && t !== window && (t.src || t.href)) say('could not load ' + (t.src || t.href));
+    else if (t && t.tagName === 'SCRIPT') {      // the module script: one of its imports did not load; find which
+      say('the game script did not load');
+      ['./lib/rapier3d-compat.mjs', './claw/sim.js'].forEach(function (u) {
+        try { new Function('u', 'return import(u)')(u).catch(function (x) { say(u + ': ' + (x && x.message || x)); }); } catch (x) { say('no dynamic import: ' + x.message); }
+      });
+    }
+    else say((e.message || 'error') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : ''));
+  }, true);
+  window.addEventListener('unhandledrejection', function (e) { var r = e.reason; say('rejected: ' + (r && (r.message || r))); });
+  setTimeout(function () { if (!window.__clawBooted) say('the game did not start within 20 s'); }, 20000);
+})();
+</script>
 <script src="lib/three.min.js"></script>
 <script src="claw/logic.js"></script>
 <script src="lib/mallbank.js"></script>
@@ -776,6 +803,7 @@ function frame() {
   });
   buildRoom(); layout(); syncLive(); aim(); ui();
   $('load').style.display = 'none';
+  window.__clawBooted = true; try { localStorage.removeItem('mall.claw-error'); } catch (e) {}
   window.__claw = { sim: sim, ST: ST, CL: CL, BANK: BANK, YEAR: YEAR, GEOM: GEOM, pile: function () { return pile; }, start: insertToken, drop: startDrop, inventory: function () { return inventory; },
     advance: function (sec) { const n = Math.round(sec * 60); for (let i = 0; i < n; i++) update(1 / 60, now()); renderer.render(scene, camera); return sim.state.phase; },
     camera: camera, scene: scene, make: makePrize, live: live, T3: T3, render: function () { renderer.render(scene, camera); } };

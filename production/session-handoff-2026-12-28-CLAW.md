@@ -50,7 +50,8 @@ None. Only the web page and its folder. No `gen/` file, no scene, no bake. The m
 ## What to check (not tested here)
 - **The Mac app's web view (WKWebView).** Only Chromium was run. The page uses an ES module script, the
   Rapier wasm (as the pusher does) and a 1.3 MB script of model data. First thing to look at if the page
-  is blank in the app: the console for the module import of `./claw/sim.js` and `./lib/rapier3d-compat.mjs`.
+  is blank in the app: the loading card prints what failed to load, and the same text is stored in
+  `mall.claw-error` (a key the app's shell keeps; removed again once the game starts).
 - Frame rate on a real GPU (shadows and two glass layers are new), a controller's stick and A button,
   touch.
 - The feel: how often a normal play wins, the swing of the claw, the speed of the carriage. All are
