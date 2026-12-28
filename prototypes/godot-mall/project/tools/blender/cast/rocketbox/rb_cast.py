@@ -305,11 +305,18 @@ def main(pid):
                         y0 = rim_y - Ri * sz * np.sin(tl)
                         sl = hp[(hp[:, 1] > y0) & (hp[:, 1] < y0 + 0.06)]
                         hw = np.abs(sl[:, 0]).max(); zf, zb = sl[:, 2].max(), sl[:, 2].min()
+                        # hair modelled into the head must not size the cap: a skull is about 2.5 eye spacings wide,
+                        # and its front is the forehead on the centre line
+                        ipd = float(np.linalg.norm(J["eye.L"] - J["eye.R"]))
+                        hw = min(hw, float(g.get("skull", 1.27)) * ipd)
+                        mid = sl[(np.abs(sl[:, 0]) < 0.025) & (sl[:, 2] > ey[2] - 0.04)]
+                        zf = min(zf, float(np.percentile(mid[:, 2], 60)) + 0.004) if len(mid) else zf
+                        zb = max(zb, zf - 2.0 * hw * 1.25)
                         sx = (hw + gap) / Ri * float(g.get("snug", 0.965))
                         # a skull is 1.05 to 1.18 times as long as wide; a bun or ponytail must not stretch the cap
                         sz = float(np.clip((0.5 * (zf - zb) + gap) / Ri, sx * 1.05, sx * float(g.get("max_long", 1.16))))
                         zc = zf + gap - Ri * sz                     # held at the forehead
-                    sy = float(np.clip((hp[:, 1].max() - y0 + 0.008) / 0.113, 0.85, float(g.get("max_tall", 0.98))))
+                    sy = float(np.clip((min(hp[:, 1].max(), ey[1] + float(g.get("skull_top", 1.95)) * ipd) - y0 + 0.008) / 0.113, 0.85, float(g.get("max_tall", 0.98))))
                     sx *= float(g.get("wide", 1.0)); sz *= float(g.get("long", 1.0)); sy *= float(g.get("tall", 1.0))
                     X = Vc[:, 0] * sx; Y = Vc[:, 1] * sy; Z = Vc[:, 2] * sz
                     bill = part == 1                    # the bill keeps its own length and rides the crown's front
@@ -329,8 +336,9 @@ def main(pid):
                         w = w - O
                         return np.stack([w[..., 0], w[..., 1] * np.cos(tl) - w[..., 2] * np.sin(tl),
                                          w[..., 2] * np.cos(tl) + w[..., 1] * np.sin(tl)], -1)
+                    vis = bool(g.get("visor", False))       # a visor: the same cap with its crown cut away above the band
                     # a bun or other hair modelled into the head is pressed flat under the cloth, as a cap does
-                    hvi = np.unique(tri[mat == mats["head"]].ravel())
+                    hvi = np.unique(tri[mat == mats["head"]].ravel()) if not vis else np.zeros(0, int)
                     pl = to_cap(P[hvi])
                     ea, eb, eh = 0.088 * sx - 0.006, 0.088 * sz - 0.006, 0.113 * sy - 0.004
                     rho = np.sqrt((pl[:, 0] / ea) ** 2 + (pl[:, 2] / eb) ** 2)
@@ -342,7 +350,7 @@ def main(pid):
                     pn[low, 0] = pl[low, 0] / rho[low]; pn[low, 2] = pl[low, 2] / rho[low]
                     mv = dome | low
                     dlt = np.zeros_like(pl); dlt[mv] = to_head(pn[mv]) - P[hvi][mv]
-                    print("rb_cast: %d head verts pressed under the cap (max %.1f mm)" % (int(mv.sum()), 1000 * np.linalg.norm(dlt, axis=1).max()))
+                    print("rb_cast: %d head verts pressed under the cap" % int(mv.sum()))
                     P[hvi] += dlt; rest_edit[hvi] += g2b(dlt); basis2[hvi] += g2b(dlt)
                     hp = P[hv]; hp = hp[hp[:, 1] > ey[1] - 0.03]
                     # what still pokes through the cloth is pushed clear (a few mm at most)
@@ -356,6 +364,7 @@ def main(pid):
                     near = np.take_along_axis(dc @ hu.T, k_[:, :1], 1)[:, 0] > np.cos(np.radians(10))
                     push = np.where(near, np.maximum(need - rc, 0.0), 0.0)
                     push = np.where(push > 0.006, 0.0, push)      # more than that is a bun, not the skull: it stays out the back
+                    print("rb_cast: ipd %.1f cm" % (100 * ipd))
                     print("rb_cast: scan cap sx %.3f sy %.3f sz %.3f, head %.1f x %.1f cm, pushed %d verts (max %.1f mm)" % (
                         sx, sy, sz, 200 * hw, 100 * (zf - zb), int((push > 0).sum()), 1000 * push.max()))
                     pv_ = Vl[cr][push > 0.002]
@@ -365,7 +374,7 @@ def main(pid):
                     def beyond(pl):          # outside the crown's oval between the band and the dome (covers the strap opening too)
                         rho = np.sqrt((pl[:, 0] / (0.088 * sx)) ** 2 + (pl[:, 2] / (0.088 * sz)) ** 2)
                         return (pl[:, 1] > np.where(pl[:, 2] < -0.02, -0.03, 0.012)) & (pl[:, 1] < 0.075 * sy) & (rho > 1.0 + float(g.get("bun_gap", 0.03)))
-                    if has_op and not g.get("over_hair", False):
+                    if has_op and not g.get("over_hair", False) and not vis:
                         opt = np.nonzero(mat == mats["opacity"])[0]
                         hc = to_cap(P[tri[opt]])                                   # (n,3,3) in the cap's frame
                         ro = Vl[part == 0] - c0; rr = np.linalg.norm(ro, axis=1); rd = ro / rr[:, None]
@@ -379,7 +388,13 @@ def main(pid):
                         kh2 = {int(me.data.loop_triangles[int(i)].polygon_index) for i in opt[(inside.sum(1) >= int(g.get("hair_corners", 2))) | outs.any(1)]}
                         print("rb_cast: %d hair polygons under the cap removed" % len(kh2))
                         kill_hair = sorted(set(kill_hair) | kh2)
-                    scan_cap = {"pos": to_head(Vl), "tri": cd["T"], "cuv": cd["UV"].copy(), "part": part, "spec": g,
+                    Tc = cd["T"]; UVc = cd["UV"].copy()
+                    if vis:
+                        bh_ = float(g.get("band", 0.036))
+                        keepv = (part == 1) | (part == 3) | (np.isin(part, (0, 2)) & (cd["V"][:, 1] < bh_))
+                        kt = keepv[Tc].all(1)
+                        Tc = Tc[kt]; UVc = UVc[kt]
+                    scan_cap = {"pos": to_head(Vl), "tri": Tc, "cuv": UVc, "part": part, "spec": g,
                                 "local": Vl}
                     continue
                 ball = g.get("style") == "ball"          # a real ball cap (panels, button, curved bill)
