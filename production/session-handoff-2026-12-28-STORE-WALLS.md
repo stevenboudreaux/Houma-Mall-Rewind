@@ -1,0 +1,31 @@
+# Session handoff: STORE-WALLS (Dec 28, 2026)
+
+**Branch:** `ws/store-walls`, from `ws/seamless-upfront` (`74cef19e`). Not merged, baked or published.
+
+**Asked for (Steven):** "i can walk and pass through most store walls into the adjacent store please debug"
+
+## What shipped
+- `tools/store_walls.json` (279 walls in eight `gen/` folders) and `add_store_walls()` in `tools/build_mall.gd`.
+- `tools/qa/store_walls_test.py`; "Store walls" in `design/godot-wings.md` has the cause and the kept openings.
+
+## Checked
+- All eight builds (wings 1, 2, 4, 5, both years) run headless: each `collide.json` is the old list plus its walls.
+- `store_walls_test.py`: OK with the list, and OK `--as-baked` on a scratch copy after those builds.
+  On this branch `--as-baked` still fails (13 joined groups), because `gen/` is not rebuilt here.
+- The real player walked at the walls with the whole mall loaded: 1,701 (1990s) and 787 (2026) walks went into or
+  through a wall before; after, none reaches another store. 128 and 33 still touch thin posts, door-frame edges,
+  or stop a few cm into a surface.
+- 1990s buy points, the lasso, the basement entrance and the Woolworth wall all still work.
+
+## Known limits
+- 2026 interactables were checked on a slightly larger earlier version of the list, not re-run on the final one.
+- Shoppers no longer enter Mitchell's, Optical Outlet and Concepts (1990s). Their own doors are too tight on the
+  shoppers' 1 m grid; shoppers only got in through the neighbour's wall.
+- Not seen in a browser.
+
+## To do at the next bake
+- `gen/` is deliberately not committed: rebuilding changes the wing hashes and makes the stand-ins stale. Build all
+  eight, then the usual stand-in recaptures before a publish.
+
+## Look at
+- Any store wall in either year, and the kept openings above.

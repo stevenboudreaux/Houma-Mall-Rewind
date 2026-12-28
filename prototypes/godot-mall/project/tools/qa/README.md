@@ -61,3 +61,5 @@ Run the .gd tools with `godot --headless --path . --script res://tools/qa/<tool>
   export: no load screen, no page load, the address bar's `?wing=` follows, timings, memory (browser processes and
   JS heap: before, neighbour in, after the handoff), 0 page errors; screenshots before / in / cross / after.
   Serve the build folder itself on :8765. Prints `STREAM WEB OK`.
+- `store_walls_test.py [--as-baked]`: no two 1990s stores are joined except through the hall
+  (`design/godot-wings.md` "Store walls"). `--as-baked` leaves out `tools/store_walls.json` and tests only what `gen/` holds.

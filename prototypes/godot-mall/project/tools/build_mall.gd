@@ -2845,6 +2845,17 @@ func build():
 	# is a per-store look we add in Phase 2 (decision 6); its storefront is generic for now.
 	finish()
 
+## The walls between stores as colliders (tools/store_walls.json, design/godot-wings.md "Store walls").
+## tools/open_interiors.py opens a store's tiles in the walk grid; two open stores side by side are then one
+## open patch, so the wall drawn between them has to be an obstacle. Measured from the built meshes.
+func add_store_walls():
+	var j = JSON.parse_string(FileAccess.get_file_as_string("res://tools/store_walls.json"))
+	if not (j is Dictionary):
+		push_error("tools/store_walls.json cannot be read: the walls between stores would let the player through")
+		return
+	for r in j.wings.get(GEN.trim_suffix("/").get_file(), []):
+		obstacles.append(["rect", r[0], r[1], r[2], r[3]])
+
 ## The part of the build every wing shares: the sun, the environments, the meshes and their
 ## lightmap unwrap, the probes, the LightmapGI, the data files, the player and the scene file.
 func finish():
@@ -2973,6 +2984,7 @@ func finish():
 	var mc = FileAccess.open(GEN + "machines.json", FileAccess.WRITE)
 	mc.store_string(JSON.stringify({"machines": machines}))
 	mc.close()
+	add_store_walls()
 	var cf = FileAccess.open(GEN + "collide.json", FileAccess.WRITE)
 	cf.store_string(JSON.stringify({"static": obstacles, "fixtures": fx_obstacles}))
 	cf.close()

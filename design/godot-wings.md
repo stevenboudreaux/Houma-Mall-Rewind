@@ -369,3 +369,23 @@ toward each waypoint in turn; the test holds forward), `window.__mallWalkLog` (`
 - `tools/qa/stream_shots.gd` (native, xvfb): pictures at named cameras with the wings in `--need` in.
 - `doortest.py`, `seamtest.py`, `wsS_webtest.py`: an inside border is checked as the old crossing with `?stream=0`;
   doors to and from the outside run as before.
+
+## Store walls (workstream STORE-WALLS, Dec 28 2026)
+**Reported (Steven, Dec 28):** you can walk through most store walls into the store next door.
+
+**Cause:** `tools/open_interiors.py` opens each built store's tiles in the walk grid. Two open stores side by side
+become one open patch, and nothing made the wall drawn between them an obstacle. The player has no physics
+(`scripts/player.gd` `_free`), so a wall that is only drawn does not stop anyone.
+
+**Fix:** `tools/store_walls.json` holds the missing walls per `gen/` folder as `[x0, z0, x1, z1]` in metres,
+measured from the built meshes. `build_mall.gd` `add_store_walls()` appends them to `collide.json` as `rect`
+obstacles on every build. The walk grid is unchanged.
+
+**Left open on purpose:** store doorways, the Kay-Bee stockroom door (basement), the Woolworth wall patch
+(Stockrooms), the way behind the Miller's Outpost counter, Dillard's glass doors to outside, the cinema doors.
+
+**The list is measured, not derived.** When a store's walls or doors move, or a new store interior is opened,
+update its rectangles too.
+
+**Test:** `python3 tools/qa/store_walls_test.py` (1990s: no two stores joined except through the hall);
+`--as-baked` checks only what `gen/` holds.
