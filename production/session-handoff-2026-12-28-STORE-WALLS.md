@@ -17,11 +17,21 @@
   or stop a few cm into a surface.
 - 1990s buy points, the lasso, the basement entrance and the Woolworth wall all still work.
 
+## Added later on Dec 28: Gadzooks
+- `swap` and `boxes` in `tools/store_walls.json`: the new car, mannequins and fixtures are solid.
+- The real player, whole mall loaded: in and out on both sides of the car; 145 walks at the pieces, none ended inside
+  one except up to 0.35 m into the car's front bumper (before: 144 of 149). Shoppers have a path on both sides.
+- Wings 2 and 4 rebuilt in a scratch copy; wing 2's list matches the browser copy's, apart from the directory sign,
+  which `ws/directory-dillards` moves.
+- The pieces themselves are not in the repo's builder: it still makes the old car, so bake with the gz* packs or
+  the boxes will be invisible.
+- The browser copy has the walls and these boxes.
+
 ## Known limits
 - 2026 interactables were checked on a slightly larger earlier version of the list, not re-run on the final one.
 - Shoppers no longer enter Mitchell's, Optical Outlet and Concepts (1990s). Their own doors are too tight on the
   shoppers' 1 m grid; shoppers only got in through the neighbour's wall.
-- Not seen in a browser.
+- Not watched in a browser by the worker.
 
 ## To do at the next bake
 - `gen/` is deliberately not committed: rebuilding changes the wing hashes and makes the stand-ins stale. Build all

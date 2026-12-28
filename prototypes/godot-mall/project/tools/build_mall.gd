@@ -2853,8 +2853,18 @@ func add_store_walls():
 	if not (j is Dictionary):
 		push_error("tools/store_walls.json cannot be read: the walls between stores would let the player through")
 		return
-	for r in j.wings.get(GEN.trim_suffix("/").get_file(), []):
+	var g := GEN.trim_suffix("/").get_file()
+	for sw in j.get("swap", {}).get(g, []):      # [old, new or null]: a box that a new store piece replaces or trims
+		var at := -1
+		for i in obstacles.size():
+			var o = obstacles[i]
+			if o.size() == 5 and range(1, 5).all(func(k): return absf(o[k] - sw[0][k]) < 0.02): at = i
+		if at < 0: push_error("tools/store_walls.json: no box %s in %s" % [sw[0], g])
+		elif sw[1] == null: obstacles.remove_at(at)
+		else: obstacles[at] = sw[1]
+	for r in j.wings.get(g, []):
 		obstacles.append(["rect", r[0], r[1], r[2], r[3]])
+	obstacles.append_array(j.get("boxes", {}).get(g, []))
 
 ## The part of the build every wing shares: the sun, the environments, the meshes and their
 ## lightmap unwrap, the probes, the LightmapGI, the data files, the player and the scene file.

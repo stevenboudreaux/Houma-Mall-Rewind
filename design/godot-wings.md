@@ -389,3 +389,10 @@ update its rectangles too.
 
 **Test:** `python3 tools/qa/store_walls_test.py` (1990s: no two stores joined except through the hall);
 `--as-baked` checks only what `gen/` holds.
+
+**Gadzooks (Dec 28):** the same file also holds `boxes` (whole obstacles) and `swap` (`[old box, new box or null]`) for
+wing 2: the new half Beetle in the entrance, its mannequins, jeans rails, towers, tee shelves and shoe wall. The old
+car's box goes, and the two racks beside the car are trimmed 12 cm. Shoppers walk a 1 m grid and keep 0.4 m from every
+box (`scripts/npcs.gd` `_build_grid`), so the car's front edge is small circles, not one rectangle: a full rectangle
+to z 46.5 shuts them out of the store. Re-check both sides when the car or those racks move. A swap whose old box is
+gone stops with an error in the build log.
