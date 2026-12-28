@@ -1,5 +1,5 @@
 {
- "_": "Walls that stop the player, per wing (gen/<wing>/): [x0, z0, x1, z1] in world metres. tools/build_mall.gd adds them to the wing's collide.json. Why, and what is left open on purpose: design/godot-wings.md, Store walls. \"swap\": [old box, new box or null], \"boxes\": whole obstacles (rect, or [x, z, radius]), both for the Gadzooks car and fixtures. Checked by tools/qa/store_walls_test.py.",
+ "_": "Walls that stop the player, per wing (gen/<wing>/): [x0, z0, x1, z1] in world metres. tools/build_mall.gd adds them to the wing's collide.json. Why, and what is left open on purpose: design/godot-wings.md, Store walls. \"swap\": [old box, new box or null], \"boxes\": whole obstacles (rect, or [x, z, radius]), for the Gadzooks (w2) and Kay-Bee (w1) rebuilds. Checked by tools/qa/store_walls_test.py.",
  "wings": {
   "w1": [
    [-39.8, -96.5, -15.8, -96.2],
@@ -305,6 +305,13 @@
   ]
  },
  "boxes": {
+  "w1": [
+   ["rect", -12.52, -55.93, -12.08, -55.37],
+   [-11.25, -55.95, 0.1],
+   ["rect", -17.24, -55.79, -16.72, -54.37],
+   ["rect", -33.9, -57.75, -33.27, -57.15],
+   ["rect", -33.9, -55.95, -33.27, -55.31]
+  ],
   "w2": [
    ["rect", -56.8, 44.1, -55.2, 46.05],
    [-56.0, 46.3, 0.05],

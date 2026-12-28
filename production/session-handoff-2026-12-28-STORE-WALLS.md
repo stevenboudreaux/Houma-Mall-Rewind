@@ -27,6 +27,12 @@
   the boxes will be invisible.
 - The browser copy has the walls and these boxes.
 
+## Added later on Dec 28: Kay-Bee
+- Five boxes for wing 1 in `tools/store_walls.json`; see "Store walls" in `design/godot-wings.md`.
+- The real player, whole mall loaded: 919 walks at the 30 floor pieces, none went inside one (before: 130 of 924). Both
+  aisles, the way out and the basement door work. Shoppers did not go into Kay-Bee before this either.
+- Tightest spot on the way in: 0.58 m between the yellow display and the spinner.
+
 ## Known limits
 - 2026 interactables were checked on a slightly larger earlier version of the list, not re-run on the final one.
 - Shoppers no longer enter Mitchell's, Optical Outlet and Concepts (1990s). Their own doors are too tight on the
