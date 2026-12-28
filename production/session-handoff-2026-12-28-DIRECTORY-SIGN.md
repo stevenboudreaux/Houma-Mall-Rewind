@@ -50,3 +50,5 @@ but areound here in depth", with a circle on the Dillard's court floor in a scre
 - Do not trim those triangles: `_trim` swaps the mesh, and the engine drops an instance's lightmap when its mesh is
   swapped, for good. Tried and seen: the storefront goes dark. `_trim` is safe only for `dyn_` meshes.
 - Local: `apply_wing_stream.py` (12 wing packs, browser copy). The Mac app needs the script in its next build.
+- Installed in the browser copy Dec 28, 18:05 UTC: `apply_directory_far.py` and `apply_wing_stream.py`, each with its own
+  undo; every size in `index.html` matches. Not opened in a real browser. The Mac app gets both at its next build.
