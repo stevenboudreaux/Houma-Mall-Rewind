@@ -42,7 +42,12 @@
     weakMin: 0.30, weakMax: 0.55,   // otherwise the grip is somewhere here
     holdWin: 0.62,         // a hold this good carries all the way home
     holdLift: 0.22,        // below this the claw does not even lift the prize
-    refillBelow: 9         // the attendant refills the machine when fewer than this are left
+    refillBelow: 9,        // the attendant refills the machine when fewer than this are left
+    // ---- the physics rebuild (Dec 28 2026; claw/sim.js). The claw's power follows a real crane's schedule
+    //      (ICE service manual: full "pickup" power, kept for the "pull time" of the lift, then the "carry"
+    //      power). The payout regulator: after this many plays in a row without a prize, the carry power stays
+    //      full until a prize is won. A good grab on a light prize can win on any play.
+    payoutEvery: 5
   };
 
   /** Prize kinds. r, h: footprint radius and height in m (how they stack); lift: how well the
@@ -179,6 +184,9 @@
     return [clamp(pos[0] + jx * cfg.speed * dt, cfg.xMin, cfg.xMax), clamp(pos[1] + jz * cfg.speed * dt, cfg.zMin, cfg.zMax)];
   }
 
+  /** The payout regulator: is this play's carry power full? `sinceWin` = paid plays since the last prize. */
+  function strongPlay(sinceWin, cfg) { cfg = cfg || CONFIG; return (sinceWin | 0) + 1 >= cfg.payoutEvery; }
+
   /** The inventory record for a won prize. */
   function record(item, machine, when) {
     var k = KINDS[item.kind];
@@ -190,7 +198,7 @@
   }
 
   var api = { CONFIG: CONFIG, KINDS: KINDS, FILL: FILL, rng: rng, fill: fill, settle: settle, target: target, grip: grip,
-              judge: judge, slipPoint: slipPoint, resolve: resolve, move: move, inChute: inChute, record: record };
+              judge: judge, slipPoint: slipPoint, resolve: resolve, move: move, inChute: inChute, record: record, strongPlay: strongPlay };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CLAW = api;
 })(this);
