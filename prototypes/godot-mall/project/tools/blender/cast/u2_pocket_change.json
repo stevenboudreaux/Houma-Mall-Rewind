@@ -85,12 +85,10 @@
  "garments": [
   {
    "type": "cap",
-   "style": "rocketbox",
+   "style": "scan",
    "color": "#1A6B3C",
-   "block": 512,
    "text": "POCKET\nCHANGE",
-   "text_color": "#f4f4f0",
-   "over_hair": false
+   "text_color": "#f4f4f0"
   }
  ],
  "body_px": 2048

@@ -4,6 +4,7 @@ Order (Steven, Nov 8): the body as Rocketbox made it -> clothes repainted to the
 build edits (rb_cast.py) -> only then tone tweaks on the skin. Every recolour keeps the texture's own light
 and detail: target colour x (luminance / the region's reference luminance).
 """
+import os
 import numpy as np
 from PIL import Image
 
@@ -428,3 +429,51 @@ def cap_recolour(tex, colour, spec):
         tx0, ty0, tx1, ty1 = int(r[0] * W), int(r[1] * H), int(r[2] * W), int(r[3] * H)
         out[ty0:ty1, tx0:tx1] = embroider(out[ty0:ty1, tx0:tx1], spec)
     return np.clip(out, 0, 1)
+
+
+def scan_cap_texture(sc, capdir):
+    """The modelled cap's cloth (grey, with its seams, eyelets and stitching) tinted to the store's colour, the
+    name stitched across the front panels by projecting it straight onto them. sc: rb_cast's scan_cap.
+    Returns (texture (1024,1024,3), per-corner uv with the untextured parts sent to a plain swatch)."""
+    import raster
+    spec = sc["spec"]; part = sc["part"]; T = sc["tri"]; cuv = sc["cuv"].copy(); V = sc["local"]
+    tex = load(os.path.join(capdir, "scan_cap_diffuse.png"), "RGB")
+    H, W = tex.shape[:2]
+    colour = hexrgb(spec.get("color", "#202020"))
+    L = tex.mean(-1)
+    tp = part[T[:, 0]]
+    textured = (tp != 3) & (np.abs(cuv.reshape(len(T), -1)).sum(1) > 1e-6) & ~((cuv[..., 0] == 0) & (cuv[..., 1] == 1)).all(1)
+    _, cov = raster.raster(cuv[textured], np.zeros((int(textured.sum()), 3, 1)), W, pad_px=2)
+    ref = float(np.median(L[cov]))
+    g = np.clip(L / ref, 0.45, 1.45) ** float(spec.get("contrast", 1.0))
+    out = colour[None, None] * g[..., None]
+    out = np.where(cov[..., None], out, colour[None, None])
+    # the strap and the button's underside: a plain swatch in a free corner
+    free = None
+    for by in range(0, H - 16, 16):
+        for bx in range(0, W - 16, 16):
+            if not cov[by:by + 16, bx:bx + 16].any():
+                free = (bx, by); break
+        if free:
+            break
+    out[free[1]:free[1] + 16, free[0]:free[0] + 16] = hexrgb(spec.get("strap_color", "#16181a")) if spec.get("strap_color") else colour * 0.8
+    cuv[~textured] = np.array([(free[0] + 8) / W, (free[1] + 8) / H])
+    if spec.get("text"):
+        # front of the crown: x across, y up from the rim
+        P3 = V[T]                                                   # (n,3,3)
+        nrm = np.cross(P3[:, 1] - P3[:, 0], P3[:, 2] - P3[:, 0]); nrm /= np.linalg.norm(nrm, axis=1)[:, None] + 1e-12
+        cen = P3.mean(1)
+        out_n = np.sign((nrm * (cen - np.array([0.0, 0.03, 0.0]))).sum(1))
+        fr = textured & (tp == 0) & ((nrm * out_n[:, None])[:, 2] > 0.25) & (cen[:, 2] > 0.02)
+        r = spec.get("text_box", [-0.048, 0.046, 0.048, 0.086])     # metres: x0, y0, x1, y1 on the front
+        att, c2 = raster.raster(cuv[fr], P3[fr][..., :2], W, pad_px=1)
+        dw, dh = 900, int(900 * (r[3] - r[1]) / (r[2] - r[0]))
+        a1 = embroider(np.ones((dh, dw, 3)), spec); a0 = embroider(np.zeros((dh, dw, 3)), spec)
+        px = (att[..., 0] - r[0]) / (r[2] - r[0]) * dw; py = (r[3] - att[..., 1]) / (r[3] - r[1]) * dh
+        if spec.get("flip_x"):
+            px = dw - px
+        ok = c2 & (px >= 0) & (px < dw - 1) & (py >= 0) & (py < dh - 1)
+        xi = np.clip(px, 0, dw - 1).astype(int); yi = np.clip(py, 0, dh - 1).astype(int)
+        A1 = a1[yi, xi]; A0 = a0[yi, xi]
+        out = np.where(ok[..., None], out * (A1 - A0) + A0, out)
+    return np.clip(out, 0, 1), cuv

@@ -264,6 +264,7 @@ def main(pid):
     # ---- generated pieces (tie, badge) on the shirt, textured in a free block of the hair/lash atlas
     extra = []
     kill_hair = []
+    scan_cap = None
     # the pieces' atlas: the hair/lash texture, or (no hair material) the body texture
     akey = "opacity" if has_op else "body"
     if has_op:
@@ -291,6 +292,90 @@ def main(pid):
                 sel_m = (mat == mats["head"]) | (((mat == mats["opacity"]) if has_op else False) & bool(g.get("over_hair", False)))
                 hv = np.unique(tri[sel_m].ravel())
                 hp = P[hv]; hp = hp[hp[:, 1] > ey[1] - 0.03]
+                if g.get("style") == "scan":
+                    # a modelled ball cap (caps/README.md), worn as a real one sits: band level with the forehead,
+                    # sized to this head's width and length, hair under the crown gone
+                    cd = np.load(os.path.join(HERE, "caps", "scan_cap.npz"))
+                    Vc = cd["V"].astype(float); part = cd["part"]
+                    gap = float(g.get("gap", 0.004)) + (float(g.get("hair_gap", 0.003)) if has_op else 0.0)
+                    Ri = 0.085; tl = np.radians(float(g.get("tilt", 8.0)))
+                    rim_y = ey[1] + float(g.get("front", 0.027))
+                    sz = 1.0
+                    for _ in range(3):
+                        y0 = rim_y - Ri * sz * np.sin(tl)
+                        sl = hp[(hp[:, 1] > y0) & (hp[:, 1] < y0 + 0.06)]
+                        hw = np.abs(sl[:, 0]).max(); zf, zb = sl[:, 2].max(), sl[:, 2].min()
+                        sx = (hw + gap) / Ri
+                        # a skull is 1.05 to 1.18 times as long as wide; a bun or ponytail must not stretch the cap
+                        sz = float(np.clip((0.5 * (zf - zb) + gap) / Ri, sx * 1.05, sx * float(g.get("max_long", 1.16))))
+                        zc = zf + gap - Ri * sz                     # held at the forehead
+                    sy = float(np.clip((hp[:, 1].max() - y0 + 0.008) / 0.113, 0.85, 1.10))
+                    sx *= float(g.get("wide", 1.0)); sz *= float(g.get("long", 1.0)); sy *= float(g.get("tall", 1.0))
+                    X = Vc[:, 0] * sx; Y = Vc[:, 1] * sy; Z = Vc[:, 2] * sz
+                    bill = part == 1                    # the bill keeps its own length and rides the crown's front
+                    Z[bill] = Vc[bill, 2] + (sz - 1.0) * np.sqrt(np.maximum(0.088 ** 2 - Vc[bill, 0] ** 2, 0.0))
+                    Vl = np.stack([X, Y, Z], -1)
+                    O = np.array([0.0, y0, zc])
+                    def to_head(v):
+                        return np.stack([v[:, 0], v[:, 1] * np.cos(tl) + v[:, 2] * np.sin(tl),
+                                         v[:, 2] * np.cos(tl) - v[:, 1] * np.sin(tl)], -1) + O
+                    def to_cap(w):
+                        w = w - O
+                        return np.stack([w[..., 0], w[..., 1] * np.cos(tl) - w[..., 2] * np.sin(tl),
+                                         w[..., 2] * np.cos(tl) + w[..., 1] * np.sin(tl)], -1)
+                    # a bun or other hair modelled into the head is pressed flat under the cloth, as a cap does
+                    hvi = np.unique(tri[mat == mats["head"]].ravel())
+                    pl = to_cap(P[hvi])
+                    ea, eb, eh = 0.088 * sx - 0.006, 0.088 * sz - 0.006, 0.113 * sy - 0.004
+                    rho = np.sqrt((pl[:, 0] / ea) ** 2 + (pl[:, 2] / eb) ** 2)
+                    ell = np.sqrt(rho ** 2 + (np.maximum(pl[:, 1], 0.0) / eh) ** 2)
+                    dome = (pl[:, 1] > 0.012) & (ell > 1.0)
+                    low = (pl[:, 1] > -0.03) & (pl[:, 1] <= 0.012) & (pl[:, 2] < -0.02) & (rho > 1.0)
+                    pn = pl.copy()
+                    pn[dome] = pl[dome] / ell[dome, None]
+                    pn[low, 0] = pl[low, 0] / rho[low]; pn[low, 2] = pl[low, 2] / rho[low]
+                    mv = dome | low
+                    dlt = np.zeros_like(pl); dlt[mv] = to_head(pn[mv]) - P[hvi][mv]
+                    print("rb_cast: %d head verts pressed under the cap (max %.1f mm)" % (int(mv.sum()), 1000 * np.linalg.norm(dlt, axis=1).max()))
+                    P[hvi] += dlt; rest_edit[hvi] += g2b(dlt); basis2[hvi] += g2b(dlt)
+                    hp = P[hv]; hp = hp[hp[:, 1] > ey[1] - 0.03]
+                    # what still pokes through the cloth is pushed clear (a few mm at most)
+                    cr = np.isin(part, (0, 4))            # the lining stays inside the cloth
+                    hl_ = to_cap(hp); hl_ = hl_[hl_[:, 1] > -0.01]
+                    c0 = np.array([0.0, 0.02, 0.0])
+                    hr_ = np.linalg.norm(hl_ - c0, axis=1); hu = (hl_ - c0) / hr_[:, None]
+                    cv = Vl[cr] - c0; rc = np.linalg.norm(cv, axis=1); dc = cv / rc[:, None]
+                    k_ = np.argsort(-(dc @ hu.T), axis=1)[:, :8]
+                    need = np.take_along_axis(np.broadcast_to(hr_, (len(dc), len(hr_))), k_, 1).max(1) + 0.0025
+                    near = np.take_along_axis(dc @ hu.T, k_[:, :1], 1)[:, 0] > np.cos(np.radians(10))
+                    push = np.where(near, np.maximum(need - rc, 0.0), 0.0)
+                    push = np.where(push > 0.006, 0.0, push)      # more than that is a bun, not the skull: it stays out the back
+                    print("rb_cast: scan cap sx %.3f sy %.3f sz %.3f, head %.1f x %.1f cm, pushed %d verts (max %.1f mm)" % (
+                        sx, sy, sz, 200 * hw, 100 * (zf - zb), int((push > 0).sum()), 1000 * push.max()))
+                    pv_ = Vl[cr][push > 0.002]
+                    if len(pv_):
+                        print("rb_cast: pushed>2mm: n %d, y %.3f..%.3f, z %.3f..%.3f, |x| mean %.3f; head slice top %.3f y0 %.3f eye %.3f" % (len(pv_), pv_[:, 1].min(), pv_[:, 1].max(), pv_[:, 2].min(), pv_[:, 2].max(), np.abs(pv_[:, 0]).mean(), hp[:, 1].max(), y0, ey[1]))
+                    Vl[cr] = c0 + dc * (rc + push)[:, None]
+                    def beyond(pl):          # outside the crown's oval between the band and the dome (covers the strap opening too)
+                        rho = np.sqrt((pl[:, 0] / (0.088 * sx)) ** 2 + (pl[:, 2] / (0.088 * sz)) ** 2)
+                        return (pl[:, 1] > np.where(pl[:, 2] < -0.02, -0.03, 0.012)) & (pl[:, 1] < 0.075 * sy) & (rho > 1.0 + float(g.get("bun_gap", 0.03)))
+                    if has_op and not g.get("over_hair", False):
+                        opt = np.nonzero(mat == mats["opacity"])[0]
+                        hc = to_cap(P[tri[opt]])                                   # (n,3,3) in the cap's frame
+                        ro = Vl[part == 0] - c0; rr = np.linalg.norm(ro, axis=1); rd = ro / rr[:, None]
+                        hv_ = hc.reshape(-1, 3) - c0; hrr = np.linalg.norm(hv_, axis=1)
+                        cs_ = (hv_ / hrr[:, None]) @ rd.T
+                        inside = ((hc.reshape(-1, 3)[:, 1] > float(g.get("hair_cut", 0.0))) & (hrr < rr[cs_.argmax(1)] + 0.006)).reshape(-1, 3)
+                        outs = ((hc.reshape(-1, 3)[:, 1] > 0.012) & (hrr > rr[cs_.argmax(1)] + 0.001) & (cs_.max(1) > np.cos(np.radians(8)))).reshape(-1, 3)
+                        inside = inside | ((hc.reshape(-1, 3)[:, 1] > 0.005) & (cs_.max(1) > np.cos(np.radians(8)))).reshape(-1, 3)
+                        outs = outs | beyond(hc.reshape(-1, 3)).reshape(-1, 3)
+                        inside = inside | outs                                      # loose strands of a bun above the cloth go too
+                        kh2 = {int(me.data.loop_triangles[int(i)].polygon_index) for i in opt[(inside.sum(1) >= int(g.get("hair_corners", 2))) | outs.any(1)]}
+                        print("rb_cast: %d hair polygons under the cap removed" % len(kh2))
+                        kill_hair = sorted(set(kill_hair) | kh2)
+                    scan_cap = {"pos": to_head(Vl), "tri": cd["T"], "cuv": cd["UV"].copy(), "part": part, "spec": g,
+                                "local": Vl}
+                    continue
                 ball = g.get("style") == "ball"          # a real ball cap (panels, button, curved bill)
                 rbcap = g.get("style") == "rocketbox"    # Rocketbox's own artist-made ball cap, fitted to this head
                 if rbcap:
@@ -481,10 +566,15 @@ def main(pid):
         bpy.ops.object.select_all(action="DESELECT")
         ob.select_set(True); dest.select_set(True); bpy.context.view_layer.objects.active = dest
         bpy.ops.object.join()
+    if scan_cap:
+        capo = add_scan_cap(scan_cap, face, arm, names, pid, os.path.join(work, "paint"))
+        bpy.ops.object.select_all(action="DESELECT")
+        capo.select_set(True); face.select_set(True); bpy.context.view_layer.objects.active = face
+        bpy.ops.object.join()
     bodyo.name = pid + "_lod0"; bodyo.data.name = pid + "_lod0"
     face.name = pid + "_lod0_face"; face.data.name = pid + "_lod0_face"
     # ---- LOD1: both joined, no morphs, decimated
-    lod1 = None if crowd else make_lod1(pid, bodyo, face, int(data.get("lod1_tris", 5600)))
+    lod1 = None if crowd else make_lod1(pid, bodyo, face, int(data.get("lod1_tris", 5600)) + (2600 if scan_cap else 0))
     # ---- export
     os.makedirs(OUT, exist_ok=True)
     glb = os.path.join(OUT, pid + ".glb")
@@ -571,6 +661,42 @@ def add_pieces(extra, me, arm, names, mat_index):
         vg = ob.vertex_groups.new(name=nme)
         for i in idx:
             vg.add([int(i)], float(col[i]), "REPLACE")
+    return ob
+
+
+def add_scan_cap(sc, face, arm, names, pid, outp):
+    """The modelled cap as its own surface (cloth texture + normal map), riding the head bone."""
+    import rb_paint
+    tex, cuv = rb_paint.scan_cap_texture(sc, os.path.join(HERE, "caps"))
+    os.makedirs(outp, exist_ok=True)
+    pth = os.path.join(outp, pid + "_cap.png"); rb_paint.save(tex, pth, "RGB")
+    m = bpy.data.meshes.new("cap")
+    m.from_pydata(g2b(sc["pos"]).tolist(), [], sc["tri"].tolist())
+    uv = m.uv_layers.new(name=face.data.uv_layers.active.name)
+    u = cuv.reshape(-1, 2).copy(); u[:, 1] = 1 - u[:, 1]
+    uv.data.foreach_set("uv", u.reshape(-1))
+    for p in m.polygons:
+        p.use_smooth = True
+    mt = bpy.data.materials.new(pid + "_cap"); mt.use_nodes = True
+    nt = mt.node_tree; bs = nt.nodes["Principled BSDF"]
+    ti = nt.nodes.new("ShaderNodeTexImage"); ti.image = bpy.data.images.load(pth, check_existing=False); ti.image.name = pid + "_cap"
+    nt.links.new(ti.outputs["Color"], bs.inputs["Base Color"])
+    ni = nt.nodes.new("ShaderNodeTexImage"); ni.image = bpy.data.images.load(os.path.join(HERE, "caps", "scan_cap_normal.png"), check_existing=False)
+    ni.image.colorspace_settings.name = "Non-Color"; ni.image.name = pid + "_cap_normal"
+    nm = nt.nodes.new("ShaderNodeNormalMap"); nm.inputs["Strength"].default_value = float(sc["spec"].get("normal", 1.0))
+    nt.links.new(ni.outputs["Color"], nm.inputs["Color"]); nt.links.new(nm.outputs["Normal"], bs.inputs["Normal"])
+    bs.inputs["Roughness"].default_value = 0.92; bs.inputs["Metallic"].default_value = 0.0
+    for m0 in face.data.materials:
+        m.materials.append(m0)
+    m.materials.append(mt)
+    for p in m.polygons:
+        p.material_index = len(m.materials) - 1
+    ob = bpy.data.objects.new("cap", m)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.parent = arm
+    mod = ob.modifiers.new("Armature", "ARMATURE"); mod.object = arm
+    vg = ob.vertex_groups.new(name="mixamorig:Head")
+    vg.add(list(range(len(m.vertices))), 1.0, "REPLACE")
     return ob
 
 
