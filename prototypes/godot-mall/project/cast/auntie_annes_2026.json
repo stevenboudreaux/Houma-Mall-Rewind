@@ -3,7 +3,7 @@
  "source": "rocketbox",
  "rocketbox": "Adults/Male_Adult_16",
  "hips": 0.8952,
- "height_m": 1.835451312828809,
+ "height_m": 1.8277485766302561,
  "morphs": [
   "viseme_Sil",
   "viseme_PP",
@@ -67,7 +67,8 @@
   "tris": 5600,
   "surfaces": 2
  },
- "glb_bytes": 8762260,
+ "crowd": false,
+ "glb_bytes": 8762268,
  "iris": [
   0.27042196839838256,
   0.9192097123329818,
@@ -76,6 +77,6 @@
  "store": "AUNTIE ANNE'S",
  "period": 2026,
  "status": "proposal",
- "built": "2026-11-09",
+ "built": "2026-12-28",
  "source_file": "tools/blender/cast/auntie_annes_2026.json"
 }
