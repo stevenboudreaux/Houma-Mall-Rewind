@@ -298,23 +298,29 @@ def main(pid):
                     cd = np.load(os.path.join(HERE, "caps", "scan_cap.npz"))
                     Vc = cd["V"].astype(float); part = cd["part"]
                     gap = float(g.get("gap", 0.004)) + (float(g.get("hair_gap", 0.003)) if has_op else 0.0)
-                    Ri = 0.085; tl = np.radians(float(g.get("tilt", 8.0)))
+                    Ri = 0.085; tl = np.radians(float(g.get("tilt", 4.0)))
                     rim_y = ey[1] + float(g.get("front", 0.027))
                     sz = 1.0
                     for _ in range(3):
                         y0 = rim_y - Ri * sz * np.sin(tl)
                         sl = hp[(hp[:, 1] > y0) & (hp[:, 1] < y0 + 0.06)]
                         hw = np.abs(sl[:, 0]).max(); zf, zb = sl[:, 2].max(), sl[:, 2].min()
-                        sx = (hw + gap) / Ri
+                        sx = (hw + gap) / Ri * float(g.get("snug", 0.965))
                         # a skull is 1.05 to 1.18 times as long as wide; a bun or ponytail must not stretch the cap
                         sz = float(np.clip((0.5 * (zf - zb) + gap) / Ri, sx * 1.05, sx * float(g.get("max_long", 1.16))))
                         zc = zf + gap - Ri * sz                     # held at the forehead
-                    sy = float(np.clip((hp[:, 1].max() - y0 + 0.008) / 0.113, 0.85, 1.10))
+                    sy = float(np.clip((hp[:, 1].max() - y0 + 0.008) / 0.113, 0.85, float(g.get("max_tall", 0.98))))
                     sx *= float(g.get("wide", 1.0)); sz *= float(g.get("long", 1.0)); sy *= float(g.get("tall", 1.0))
                     X = Vc[:, 0] * sx; Y = Vc[:, 1] * sy; Z = Vc[:, 2] * sz
                     bill = part == 1                    # the bill keeps its own length and rides the crown's front
                     Z[bill] = Vc[bill, 2] + (sz - 1.0) * np.sqrt(np.maximum(0.088 ** 2 - Vc[bill, 0] ** 2, 0.0))
                     Vl = np.stack([X, Y, Z], -1)
+                    # the bill dips toward the eyes, hinged where it meets the crown
+                    bd = np.radians(float(g.get("bill_down", 10.0))); zh = 0.080 * sz
+                    by_, bz_ = Vl[bill, 1].copy(), Vl[bill, 2] - zh
+                    wgt = np.clip(bz_ / 0.02, 0.0, 1.0)            # eased in over the first 2 cm so the seam stays shut
+                    Vl[bill, 1] = by_ - np.sin(bd) * bz_ * wgt
+                    Vl[bill, 2] = zh + bz_ * (1 - wgt * (1 - np.cos(bd)))
                     O = np.array([0.0, y0, zc])
                     def to_head(v):
                         return np.stack([v[:, 0], v[:, 1] * np.cos(tl) + v[:, 2] * np.sin(tl),
