@@ -99,15 +99,50 @@ for S, sx in (('Left', 1), ('Right', -1)):
     pass
 lx = (arm.matrix_world @ arm.pose.bones['mixamorig:LeftHand'].head).x
 side = {'Left': 1 if lx > 0 else -1, 'Right': -1 if lx > 0 else 1}
+# A clip turns each bone from the clip skeleton's own rest (npc/anims.json 'rest'), and that rest is not an
+# ideal T-pose: its legs lean about 4 deg back, its arms and fingers are not dead straight. A person rested on
+# ideal axes (legs straight down, arms and fingers straight out) then walks with the feet 7 cm ahead of the
+# hips, leaning back, the arms behind. So each limb bone is aimed along the clip skeleton's own rest
+# direction: a Mixamo bone points along its +Y, so that is rest quaternion x +Y (REST_DIRS=0: the old axes).
+import json as _json
+from mathutils import Quaternion as _Q
+_RQ = _json.load(open(os.environ.get('ANIMS_JSON', os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../../npc/anims.json'))))['rest']
+USE_DIRS = os.environ.get('REST_DIRS', '1') != '0'
+ARM_DROP = math.radians(float(os.environ.get('ARM_DROP', '0')))     # slimmer bodies: arms hang this much closer
+def ch01_dir(b0, b1, sx_same):
+    q = _RQ.get('mixamorig_' + b0)
+    if q is None: return None
+    g = _Q((q[3], q[0], q[1], q[2])) @ Vector((0, 1, 0))
+    v = Vector((g.x, -g.z, g.y))                 # Godot (Y up, +Z front) -> Blender (Z up, -Y front)
+    if not sx_same: v.x = -v.x
+    return v.normalized()
+same = side['Left'] == 1
 for S in ('Left', 'Right'):
     sx = side[S]
-    for b in ('Arm', 'ForeArm', 'Hand'):
-        aim(f'mixamorig:{S}{b}', (sx, 0, 0))
+    feet = {}
+    for b in ('Foot',):
+        pb = arm.pose.bones.get(f'mixamorig:{S}{b}')
+        if pb: feet[pb.name] = (arm.matrix_world @ pb.matrix).copy()
+    def want(b0, b1, ideal):
+        d = ch01_dir(S + b0, S + b1, same) if USE_DIRS else None
+        return d if d is not None else Vector(ideal)
+    d_arm = want('Arm', 'ForeArm', (sx, 0, 0))
+    if ARM_DROP: d_arm = (Matrix.Rotation(-sx * ARM_DROP, 3, 'Y') @ d_arm)   # toward -Z (down)
+    aim(f'mixamorig:{S}Arm', d_arm)
+    aim(f'mixamorig:{S}ForeArm', want('ForeArm', 'Hand', (sx, 0, 0)))
+    aim(f'mixamorig:{S}Hand', want('Hand', 'HandMiddle1', (sx, 0, 0)))
     for f in ('Index', 'Middle', 'Ring', 'Pinky'):
         for i in (1, 2):
-            aim(f'mixamorig:{S}Hand{f}{i}', (sx, 0, 0))
-    for b in ('UpLeg', 'Leg'):  # straight down
-        aim(f'mixamorig:{S}{b}', (0, 0, -1))
+            aim(f'mixamorig:{S}Hand{f}{i}', want(f'Hand{f}{i}', f'Hand{f}{i + 1}', (sx, 0, 0)))
+    aim(f'mixamorig:{S}UpLeg', want('UpLeg', 'Leg', (0, 0, -1)))
+    aim(f'mixamorig:{S}Leg', want('Leg', 'Foot', (0, 0, -1)))
+    for bn, m0 in feet.items():                  # the foot stays flat on the floor as it was
+        pb = arm.pose.bones[bn]
+        bpy.context.view_layer.update()
+        cur = arm.matrix_world @ pb.matrix
+        newm = m0.copy(); newm.translation = cur.translation
+        pb.matrix = arm.matrix_world.inverted() @ newm
+        bpy.context.view_layer.update()
 bpy.context.view_layer.update()
 
 # carry the pose into the mesh, key by key
@@ -131,6 +166,7 @@ for k in list(keys)[1:]:
     k.data.foreach_set('co', res[k.name])
 mesh.data.vertices.foreach_set('co', base)
 mesh.data.update()
+_MP = {pb.name: (arm.matrix_world @ pb.matrix).to_3x3().normalized() for pb in arm.pose.bones if pb.name.startswith('mixamorig:')}
 bpy.ops.pose.armature_apply(selected=False)
 bpy.ops.object.mode_set(mode='OBJECT')
 
@@ -154,6 +190,18 @@ for eb in arm.data.edit_bones:
     eb.matrix = M
     eb.length = L
 bpy.ops.object.mode_set(mode='OBJECT')
+
+# DUMP_O=<json>: per bone, the turn from the posed Rocketbox bone to its new rest (posed^-1 x new rest), which
+# carries Rocketbox's own motion capture (Assets/Animations) onto this skeleton: tools/npc/rb_clips.py
+if os.environ.get('DUMP_O'):
+    _o = {}
+    for b_ in arm.data.bones:
+        if b_.name in _MP:
+            q_ = (_MP[b_.name].inverted() @ (arm.matrix_world @ b_.matrix_local).to_3x3().normalized()).to_quaternion()
+            _o[b_.name.replace(':', '_')] = [q_.w, q_.x, q_.y, q_.z]
+    _legs = sum((arm.data.bones['mixamorig:Left' + n].head_local - arm.data.bones['mixamorig:Left' + k].head_local).length for n, k in (('UpLeg', 'Leg'), ('Leg', 'Foot')))
+    json.dump({'O': _o, 'leg_m': _legs, 'hips_m': (arm.matrix_world @ arm.data.bones['mixamorig:Hips'].head_local).z,
+               'parent': {b_.name.replace(':', '_'): (b_.parent.name.replace(':', '_') if b_.parent else None) for b_ in arm.data.bones}}, open(os.environ['DUMP_O'], 'w'))
 
 # ---- 2c. optional heavier build (HEAVY=<k> env): push the skin out along its normals by the weight of the
 # trunk bones, so belly, chest, hips, thighs and upper arms fill out; same offset on every shape key

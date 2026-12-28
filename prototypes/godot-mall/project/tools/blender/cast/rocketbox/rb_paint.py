@@ -232,3 +232,52 @@ def recolour_soft(tex, w, target):
     ref = float(np.percentile(L[m], 60)) if m.any() else 0.5
     rec = np.clip(target[None, None] * (L / max(ref, 1e-3))[..., None], 0, 1)
     return tex * (1 - w[..., None]) + rec * w[..., None]
+
+
+# ---- store lettering -----------------------------------------------------------------------------------
+FONT = "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf"
+
+
+def blur_block(a, radius):
+    """A printed graphic removed: the block refilled from its own four edges (bilinear), softly blurred."""
+    from PIL import ImageFilter
+    h, w = a.shape[:2]
+    k = max(2, int(radius / 4))
+    L_ = a[:, :k].mean(1, keepdims=True); R_ = a[:, -k:].mean(1, keepdims=True)
+    T_ = a[:k].mean(0, keepdims=True); B_ = a[-k:].mean(0, keepdims=True)
+    x = np.linspace(0, 1, w, dtype=np.float32)[None, :, None]; y = np.linspace(0, 1, h, dtype=np.float32)[:, None, None]
+    f = 0.5 * (L_ * (1 - x) + R_ * x) + 0.5 * (T_ * (1 - y) + B_ * y)
+    im = Image.fromarray((np.clip(f, 0, 1) * 255 + 0.5).astype(np.uint8), "RGB").filter(ImageFilter.GaussianBlur(radius / 3))
+    return np.asarray(im, np.float32) / 255.0
+
+
+def letter_block(a, spec):
+    """Text fitted into the block a (h,w,3): spec {"text" (\n = lines), "color", "font", "flip_x", "flip_y", "alpha"}.
+    The cloth's own light stays: the ink is multiplied by the block's relative luminance."""
+    from PIL import ImageDraw, ImageFont
+    h, w = a.shape[:2]
+    S = 4
+    m = Image.new("L", (w * S, h * S), 0)
+    d = ImageDraw.Draw(m)
+    lines = spec["text"].split("\n")
+    size = h * S
+    while size > 4:
+        f = ImageFont.truetype(spec.get("font", FONT), size)
+        bb = [d.textbbox((0, 0), ln, font=f) for ln in lines]
+        tw = max(b[2] - b[0] for b in bb); lh = int(size * 1.08)
+        if tw <= w * S * 0.98 and lh * len(lines) <= h * S:
+            break
+        size = int(size * 0.94)
+    y = (h * S - lh * len(lines)) // 2
+    for ln, b in zip(lines, bb):
+        d.text(((w * S - (b[2] - b[0])) // 2 - b[0], y - b[1] + (lh - (b[3] - b[1])) // 2), ln, fill=255, font=f)
+        y += lh
+    m = m.resize((w, h), Image.LANCZOS)
+    if spec.get("flip_x"):
+        m = m.transpose(Image.FLIP_LEFT_RIGHT)
+    if spec.get("flip_y"):
+        m = m.transpose(Image.FLIP_TOP_BOTTOM)
+    k = (np.asarray(m, np.float32) / 255.0 * float(spec.get("alpha", 0.95)))[..., None]
+    L = lum(a); ref = max(float(np.percentile(L, 70)), 1e-3)
+    shade = np.clip(0.75 + 0.25 * L / ref, 0.6, 1.1)[..., None]
+    return a * (1 - k) + hexrgb(spec.get("color", "#ffffff"))[None, None] * shade * k

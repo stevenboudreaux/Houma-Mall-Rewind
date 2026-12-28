@@ -116,7 +116,7 @@ func _arm(sk: Skeleton3D, side: String, target_w: Vector3, dt: float) -> void:
 	var dir := to_t.normalized()
 	var cos_s := clampf((a * a + d * d - b * b) / (2.0 * a * d), -1.0, 1.0)
 	var hq: Quaternion = _gp(sk, 0).basis.get_rotation_quaternion()
-	var pole: Vector3 = hq * Vector3(0.6 if side == "Right" else -0.6, -1.0, -0.4)
+	var pole: Vector3 = hq * Vector3(-0.6 if side == "Right" else 0.6, -1.0, -0.4)
 	var side_v := (pole - pole.project(dir)).normalized()
 	if side_v.length_squared() < 1e-4: side_v = Vector3.DOWN
 	var E1: Vector3 = S + (dir * cos_s + side_v * sin(acos(cos_s))) * a

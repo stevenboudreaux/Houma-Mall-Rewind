@@ -194,7 +194,12 @@ def main(pid):
     nb = tex_of("body"); nh = tex_of("head"); no = tex_of("opacity") if has_op else None
     body_png = bpy.path.abspath(nb.image.filepath); head_png = bpy.path.abspath(nh.image.filepath)
     op_png = bpy.path.abspath(no.image.filepath) if has_op else None
-    body = rb_paint.load(body_png); BH = body.shape[0]
+    body = rb_paint.load(body_png)
+    if data.get("body_px") and body.shape[0] < int(data["body_px"]):     # a lettered uniform: room for the letters
+        from PIL import Image as _I
+        n_ = int(data["body_px"])
+        body = np.asarray(_I.fromarray((body * 255 + 0.5).astype(np.uint8)).resize((n_, n_), _I.LANCZOS), np.float32) / 255.0
+    BH = body.shape[0]
     bm_ = mat == mats["body"]
     A = np.concatenate([P[tri[bm_]], code[tri[bm_]][..., None]], 2)
     img, cov = raster.raster(cuv[bm_], A, BH)
@@ -207,7 +212,20 @@ def main(pid):
         for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
             nbr = np.roll(np.roll(region, dy, 0), dx, 1)
             region = np.where((region == 0) & (nbr > 0), nbr, region)
+    # "texture_fix": blocks of the body texture painted over (UV 0..1, image coordinates), e.g. the brown
+    # inside-collar texels that show as a patch on Male_Adult_01's placket
+    for tf in data.get("texture_fix", []):
+        x0, y0, x1, y1 = [int(round(v * BH)) for v in tf["rect"]]
+        body[y0:y1, x0:x1] = rb_paint.hexrgb(tf["to"])
+    # "flatten": a printed graphic on the stock garment blurred away before the repaint (rect in UV 0..1, image coords)
+    for fl in data.get("flatten", []):
+        x0, y0, x1, y1 = [int(round(v * BH)) for v in fl["rect"]]
+        body[y0:y1, x0:x1] = rb_paint.blur_block(body[y0:y1, x0:x1], float(fl.get("radius", 0.02)) * BH)
     body2, skin_b = rb_paint.repaint_body(body, region, data.get("repaint", {}))
+    # "lettering": the store's name in our own plain lettering on the repainted garment (never a real logo)
+    for lt in data.get("lettering", []):
+        x0, y0, x1, y1 = [int(round(v * BH)) for v in lt["rect"]]
+        body2[y0:y1, x0:x1] = rb_paint.letter_block(body2[y0:y1, x0:x1], lt)
     # bare skin painted over as clothing (leggings / trousers on bare legs): "skin_paint"
     rcode = {"top": 1, "legs": 2, "feet": 3, "hands": 4}
     for sp in data.get("skin_paint", []):
@@ -274,9 +292,14 @@ def main(pid):
                 hp = P[hv]; hp = hp[hp[:, 1] > ey[1] - 0.03]
                 V_, T_, U_ = clothes.headwear_core(cH, hp, g["type"], gap=float(g.get("gap", 0.008)),
                                                    front_el=g.get("front_el"))
+                if g.get("text"):          # the front panel takes most of the block, so the name is readable
+                    cr = U_[:, 1] < 0.5
+                    U_ = U_.copy()
+                    U_[cr, 0] = np.interp(U_[cr, 0], [0.0, 0.3625, 0.6375, 1.0], [0.0, 0.10, 0.90, 1.0])
+                    U_[cr, 1] = np.interp(U_[cr, 1], [0.05, 0.25, 0.48], [0.05, 0.40, 0.48])
                 Wt = np.zeros((len(V_), len(names))); Wt[:, names.index("mixamorig:Head")] = 1
                 pr = {"pos": V_, "tri": T_, "cuv": U_[T_], "W": Wt}
-                for bw in (128, 64, 32, 16):           # a flat-colour cap needs only a small block
+                for bw in (int(g.get("block", 128)), 128, 64, 32, 16):   # a flat-colour cap needs only a small block
                     bh = bw
                     xy = free_rect(ocov, bw + 8, bh + 8)
                     if xy is not None:
@@ -291,6 +314,12 @@ def main(pid):
                 yy, xx = np.mgrid[0:bh, 0:bw]
                 block = np.ones((bh, bw, 3)) * c * (0.92 + 0.08 * np.sin(xx / bw * np.pi * 8) ** 2)[..., None]
                 block[yy > bh * 0.52] *= 0.85            # the brim a little darker
+                if g.get("text"):                        # the store's name on the front panel (u 0.5 = front)
+                    r = g.get("text_rect", [0.14, 0.10, 0.86, 0.37])
+                    tx0, ty0, tx1, ty1 = int(r[0] * bw), int(r[1] * bh), int(r[2] * bw), int(r[3] * bh)
+                    block[ty0:ty1, tx0:tx1] = rb_paint.letter_block(block[ty0:ty1, tx0:tx1], {
+                        "text": g["text"], "color": g.get("text_color", "#ffffff"),
+                        "flip_x": g.get("flip_x", False), "flip_y": g.get("flip_y", False)})
                 op[y0:y0 + bh, x0:x0 + bw, :3] = block; op[y0:y0 + bh, x0:x0 + bw, 3] = 1.0
                 extra.append(pr)
                 continue
@@ -332,6 +361,18 @@ def main(pid):
     writes = [(body2, "body", "RGB", nb), (head2, "head", "RGB", nh)]
     if has_op:
         writes.append((op, "opacity", "RGBA", no))
+    crowd = bool(data.get("crowd", False))
+    if crowd:
+        # a shopper: seen in numbers, so half-size textures (head 1024, body 1024 kept, hair 512) and no normal maps
+        def half(a):
+            h, w = a.shape[0] // 2 * 2, a.shape[1] // 2 * 2
+            return a[:h, :w].reshape(h // 2, 2, w // 2, 2, -1).mean((1, 3))
+        writes = [((half(a) if k in ("head", "opacity") and a.shape[0] > 512 else a), k, m_, n_) for a, k, m_, n_ in writes]
+        for m_ in me.data.materials:
+            nt = m_.node_tree
+            for nd in [x for x in nt.nodes if x.type == "NORMAL_MAP"]:
+                for l in list(nd.outputs[0].links):
+                    nt.links.remove(l)
     for arr, key, mode, img_node in writes:
         p = os.path.join(outp, "%s_%s.png" % (pid, key))
         rb_paint.save(arr, p, mode)
@@ -351,9 +392,9 @@ def main(pid):
             mix["EyeWide" + side] = mix.get("EyeWide" + side, 0.0) - float(rf.get("EyeWide" + side, 0.0))
         d = sum(float(w) * deltas[s] for s, w in mix.items() if s in deltas)
         k.data.foreach_set("co", (basis2 + d).reshape(-1))
-    keep = {nm for nm, _ in NAMED}
+    keep = {"blink_L", "blink_R"} if crowd else {nm for nm, _ in NAMED}
     for k in list(me.data.shape_keys.key_blocks)[1:]:
-        if k.name not in keep and not k.name.startswith(KEEP_PREFIX):
+        if k.name not in keep and not (k.name.startswith(KEEP_PREFIX) and not crowd):
             me.shape_key_remove(k)
     me.data.vertices.foreach_set("co", basis2.reshape(-1))
     me.data.update()
@@ -385,7 +426,7 @@ def main(pid):
     bodyo.name = pid + "_lod0"; bodyo.data.name = pid + "_lod0"
     face.name = pid + "_lod0_face"; face.data.name = pid + "_lod0_face"
     # ---- LOD1: both joined, no morphs, decimated
-    lod1 = make_lod1(pid, bodyo, face, int(data.get("lod1_tris", 5600)))
+    lod1 = None if crowd else make_lod1(pid, bodyo, face, int(data.get("lod1_tris", 5600)))
     # ---- export
     os.makedirs(OUT, exist_ok=True)
     glb = os.path.join(OUT, pid + ".glb")
@@ -394,7 +435,7 @@ def main(pid):
     for f in _g.glob(os.path.join(OUT, pid + "_*.png")) + _g.glob(os.path.join(OUT, pid + "_*.png.import")):
         os.remove(f)
     bpy.ops.object.select_all(action="DESELECT")
-    for o in (arm, bodyo, face, lod1):
+    for o in (arm, bodyo, face) + (() if crowd else (lod1,)):
         o.select_set(True)
     bpy.ops.export_scene.gltf(filepath=glb, export_format="GLB", use_selection=True, export_animations=False,
                               export_morph=True, export_morph_normal=False, export_skins=True, export_apply=False,
@@ -402,9 +443,10 @@ def main(pid):
     if has_op:
         patch_alpha(glb, "opacity", float(data.get("alpha_cut", 0.35)))
     tris = {}
-    for o in (bodyo, face, lod1):
+    lods = (bodyo, face) if crowd else (bodyo, face, lod1)
+    for o in lods:
         o.data.calc_loop_triangles(); tris[o.name] = len(o.data.loop_triangles)
-    surf = {o.name: len({t.material_index for t in o.data.loop_triangles}) for o in (bodyo, face, lod1)}
+    surf = {o.name: len({t.material_index for t in o.data.loop_triangles}) for o in lods}
     zs = [(o.matrix_world @ v.co).z for o in (bodyo, face) for v in o.data.vertices]
     morphs = [k.name for k in face.data.shape_keys.key_blocks[1:]]
     meta = {"id": pid, "source": "rocketbox", "rocketbox": rb["person"], "hips": hips,
@@ -413,14 +455,14 @@ def main(pid):
             "lod_switch_m": float(data.get("lod_switch_m", 9.0)),
             "lod0": {"tris": tris[bodyo.name] + tris[face.name], "surfaces": surf[bodyo.name] + surf[face.name],
                      "parts": {bodyo.name: tris[bodyo.name], face.name: tris[face.name]}},
-            "lod1": {"tris": tris[lod1.name], "surfaces": surf[lod1.name]},
+            "lod1": None if crowd else {"tris": tris[lod1.name], "surfaces": surf[lod1.name]}, "crowd": crowd,
             "glb_bytes": os.path.getsize(glb), "iris": iris,
             "store": data.get("store"), "period": data.get("period"), "status": data.get("status", "proposal"),
             "built": __import__("time").strftime("%Y-%m-%d"), "source_file": "tools/blender/cast/%s.json" % pid}
     json.dump(meta, open(os.path.join(OUT, pid + ".json"), "w"), indent=1)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(work, pid + ".blend"))
     print("CAST %s lod0: %d tris (%s), %d surfaces; lod1: %d tris; %d morphs; %.1f MB glb" % (
-        pid, meta["lod0"]["tris"], meta["lod0"]["parts"], meta["lod0"]["surfaces"], meta["lod1"]["tris"],
+        pid, meta["lod0"]["tris"], meta["lod0"]["parts"], meta["lod0"]["surfaces"], 0 if crowd else meta["lod1"]["tris"],
         len(morphs), meta["glb_bytes"] / 1e6))
 
 
