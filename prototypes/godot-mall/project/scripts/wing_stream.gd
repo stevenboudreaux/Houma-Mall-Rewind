@@ -43,6 +43,8 @@ const CFG_PATH := "res://data/stream.json"
 const SOLO := ["Player", "Runtime", "Signs", "Env", "Sun"]
 ## The mall wings (they own the halls and courts); the others are room wings.
 const MALL := [1, 2]
+## How far apart (m) two copies of one thing may stand and still be the same thing.
+const SAME_BOX := 0.3
 
 var cfg := {}
 var enabled := false
@@ -758,6 +760,31 @@ func _surf_counts(m: Mesh) -> Dictionary:
 		d[k] = int(d.get(k, 0)) + m.surface_get_array_len(i)
 	return d
 
+## The box round one surface of a mesh. The engine only gives the box of a whole mesh, so this reads the
+## surface's points once and keeps the answer on the mesh, where it goes when the mesh does.
+func _surf_box(m: Mesh, si: int) -> AABB:
+	var boxes: Dictionary = m.get_meta("stream_boxes", {})
+	if not boxes.has(si):
+		var v: PackedVector3Array = m.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]
+		var lo := Vector3.INF
+		var hi := -Vector3.INF
+		for p in v:
+			lo = lo.min(p)
+			hi = hi.max(p)
+		boxes[si] = AABB(lo, hi - lo) if v.size() > 0 else AABB()
+		m.set_meta("stream_boxes", boxes)
+	return boxes[si]
+
+func _same_box(a: AABB, b: AABB) -> bool:
+	return a.position.distance_to(b.position) <= SAME_BOX and a.size.distance_to(b.size) <= SAME_BOX
+
+## Is this surface in the same place as one of `others` ([[mesh, surface], ...])?
+func _is_copy(m: Mesh, si: int, others: Array) -> bool:
+	for o in others:
+		if _same_box(_surf_box(m, si), _surf_box(o[0], o[1])):
+			return true
+	return false
+
 ## Which mall wing's floor a point stands over (its walk grid), or 0.
 func _owner_of(p: Vector3) -> int:
 	for w in MALL:
@@ -789,7 +816,9 @@ func _hide_surf(c: MeshInstance3D, i: int) -> void:
 ##  - a part that is the same in several wings (same name, box and vertices per material) shows once:
 ##    in the mall wing it stands in if that wing is in and has it, else in the home wing;
 ##  - a part that is partly the same (the glass: the mall's skylight panes plus each wing's own shop
-##    glass) keeps its own triangles and loses the ones an earlier wing already draws.
+##    glass) keeps its own triangles and loses the ones an earlier wing already draws. A surface is a
+##    copy only if it also stands in the same place: two directories of one make have the same materials
+##    and vertices, and are two directories.
 func _resync() -> void:
 	var t_rs := Time.get_ticks_msec()
 	_resync_now()
@@ -874,7 +903,7 @@ func _resync_now() -> void:
 		for i in range(1, list.size()):
 			var b: AABB = list[i][1].mesh.get_aabb()
 			var cb := _surf_counts(list[i][1].mesh)
-			if a.position.distance_to(b.position) > 0.3 or a.size.distance_to(b.size) > 0.3 or ca != cb:
+			if not _same_box(a, b) or ca != cb:
 				whole = false
 		if whole:
 			# the same thing in every wing: one copy shows
@@ -894,26 +923,33 @@ func _resync_now() -> void:
 					_hide(list[i][1])
 			continue
 		# partly the same: each later copy drops what an earlier one already draws
-		var seen := {}          # material -> {vertex count -> true} of the earlier copies' surfaces
+		var seen := {}          # material -> {vertex count -> [[mesh, surface], ...]} of the earlier copies
 		var tris := {}          # material -> {triangle key -> true}, only for the meshes that are trimmed
 		var do_trim: bool = str(first.name) in trim
 		for i in list.size():
 			var c: MeshInstance3D = list[i][1]
+			var src: Mesh = c.mesh      # c.mesh may become a trimmed copy below
 			var cut := {}
+			var mine := []          # this copy's own surfaces are not copies of each other
 			for si in c.mesh.get_surface_count():
 				var mt = c.mesh.surface_get_material(si)
 				var k: String = mt.resource_name if mt else "-"
 				var n: int = c.mesh.surface_get_array_len(si)
-				if i > 0 and seen.has(k) and seen[k].has(n):
+				var like: Array = seen.get(k, {}).get(n, [])      # the earlier copies' surfaces it may repeat
+				if _is_copy(src, si, like):
 					_hide_surf(c, si)
 				elif do_trim:
 					if i > 0 and tris.has(k):
 						cut[si] = tris[k]
 					if not tris.has(k):
 						tris[k] = {}
-				if not seen.has(k):
-					seen[k] = {}
-				seen[k][n] = true
+				mine.append([k, n, si])
+			for e in mine:
+				if not seen.has(e[0]):
+					seen[e[0]] = {}
+				if not seen[e[0]].has(e[1]):
+					seen[e[0]][e[1]] = []
+				seen[e[0]][e[1]].append([src, e[2]])
 			if do_trim:
 				var t_tr := Time.get_ticks_msec()
 				var own_mesh: Mesh = c.mesh
@@ -972,7 +1008,8 @@ func _tri_key(a: Vector3, b: Vector3, c: Vector3) -> int:
 
 ## Cut out of mesh instance c the triangles another wing already draws: cut = {surface -> keys}. The
 ## instance gets a copy of its mesh with those surfaces re-indexed; its own mesh is put back by the
-## next _resync.
+## next _resync. Only for meshes with no baked light ("dyn_"): the engine drops an instance's lightmap
+## when its mesh is swapped, and putting the old mesh back does not bring it back.
 func _trim(c: MeshInstance3D, cut: Dictionary) -> void:
 	var src: Mesh = c.mesh
 	var out := ArrayMesh.new()

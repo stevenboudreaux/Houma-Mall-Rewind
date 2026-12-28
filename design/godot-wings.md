@@ -264,6 +264,9 @@ bake's lit context. Findings, numbers and evidence: `production/qa/evidence/wsSE
 - **Who draws what** is worked out afresh for the set of wings that are in (`_resync`): zones, storefront pictures,
   the shared parts once. The skylight glass both mall wings carried is drawn once (`trim`: the later copy loses the
   triangles an earlier one draws). Wing 1's dim copy of the cinema lobby is hidden while the real lobby is in (`hide`).
+  Where two wings' meshes are only partly the same, a surface is a copy when its material, vertex count **and box**
+  (`SAME_BOX`) match: equal things in different places (two directories, two shop fronts) both show. Never swap the
+  mesh of an instance that has baked light: the engine drops its lightmap (`_trim` is for `dyn_` meshes only).
 - **People and things before the border.** Attendants, pick-up items and shop stock are made for every wing that is
   in (`player.has_wing`), within `people_m` of its border or once nothing else is loading; the player's systems are
   remade when the set of wings changes and the player is not in a screen. The crowd (`scripts/npcs.gd` rebind) is
