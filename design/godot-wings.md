@@ -402,3 +402,6 @@ carton stacks by the back door. Everything else in the rebuild stands on the old
 the brown stockroom door in the back wall, right-hand corner, under the EXIT sign; `stockrooms.local.gd` `KB_DOOR`
 (x -34.3..-33.35, z -57.0..-56.1) opens it when you walk into it with 1,000 tickets. Keep the floor between the
 cartons clear. That script is only in the local builds, not in the repo.
+
+**Spencer's 2026 (Dec 28):** `swap` takes the 14 Nov 4 fixture boxes out of `w2y26` and `boxes` puts 19 new ones in, for
+the 14 sp*2026 pieces. Bake them together, or the walls will be invisible.

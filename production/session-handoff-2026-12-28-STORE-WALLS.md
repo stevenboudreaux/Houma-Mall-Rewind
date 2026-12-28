@@ -33,6 +33,12 @@
   aisles, the way out and the basement door work. Shoppers did not go into Kay-Bee before this either.
 - Tightest spot on the way in: 0.58 m between the yellow display and the spinner.
 
+## Added later on Dec 28: Spencer's 2026
+- 14 old boxes out, 19 new ones in, for `w2y26`; see `design/godot-wings.md`.
+- The real player, 2026 mall loaded: all three aisles, the middle and the checkout can be reached; 732 walks at the new
+  fixtures, none went inside one. Shoppers still go in. Clothes on the round tee rack stick out about 0.3 m past its box.
+- Goes in with the sp*2026 pieces, not before.
+
 ## Known limits
 - 2026 interactables were checked on a slightly larger earlier version of the list, not re-run on the final one.
 - Shoppers no longer enter Mitchell's, Optical Outlet and Concepts (1990s). Their own doors are too tight on the
