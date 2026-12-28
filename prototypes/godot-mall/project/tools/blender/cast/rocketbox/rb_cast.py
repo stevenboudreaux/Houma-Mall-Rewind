@@ -263,6 +263,7 @@ def main(pid):
 
     # ---- generated pieces (tie, badge) on the shirt, textured in a free block of the hair/lash atlas
     extra = []
+    kill_hair = []
     # the pieces' atlas: the hair/lash texture, or (no hair material) the body texture
     akey = "opacity" if has_op else "body"
     if has_op:
@@ -290,23 +291,66 @@ def main(pid):
                 sel_m = (mat == mats["head"]) | (((mat == mats["opacity"]) if has_op else False) & bool(g.get("over_hair", False)))
                 hv = np.unique(tri[sel_m].ravel())
                 hp = P[hv]; hp = hp[hp[:, 1] > ey[1] - 0.03]
-                V_, T_, U_ = clothes.headwear_core(cH, hp, g["type"], gap=float(g.get("gap", 0.008)),
-                                                   front_el=g.get("front_el"))
-                if g.get("text"):          # the front panel takes most of the block, so the name is readable
+                ball = g.get("style") == "ball"          # a real ball cap (panels, button, curved bill)
+                rbcap = g.get("style") == "rocketbox"    # Rocketbox's own artist-made ball cap, fitted to this head
+                if rbcap:
+                    cd = np.load(os.path.join(HERE, "caps", "ball_cap.npz"))
+                    hp0 = hp - cH; r0 = np.linalg.norm(hp0, axis=1); u0 = hp0 / r0[:, None]
+                    def head_r(dirs, n=6):
+                        k = np.argsort(-(dirs @ u0.T), axis=1)[:, :n]
+                        return np.take_along_axis(np.broadcast_to(r0, (len(dirs), len(r0))), k, 1).mean(1)
+                    fit = []
+                    for a_ in np.radians(np.arange(-90, 91, 15)):
+                        for e_ in (0.15, 0.35, 0.55):
+                            fit.append([np.sin(a_) * np.cos(e_), np.sin(e_), np.cos(a_) * np.cos(e_)])
+                    Rt = float(head_r(np.array(fit)).mean())
+                    sc = float(g.get("scale", np.clip(Rt / float(cd["R"]), 0.90, 1.12)))
+                    Vc = cd["V"] * sc + np.array([0.0, float(g.get("dy", 0.0)), float(g.get("dz", 0.0))])
+                    rc = np.linalg.norm(Vc, axis=1); dc = Vc / rc[:, None]
+                    k_ = np.argsort(-(dc @ u0.T), axis=1)[:, :10]
+                    need = np.take_along_axis(np.broadcast_to(r0, (len(dc), len(r0))), k_, 1).max(1) + float(g.get("gap", 0.006))
+                    crown_v = rc < 1.3 * Rt
+                    Vc = dc * np.where(crown_v, np.maximum(rc, need), rc)[:, None]      # nothing of the head pokes through
+                    rc = np.linalg.norm(Vc, axis=1)
+                    if has_op and not g.get("over_hair", False):
+                        # hair cards under the cap go (two or more corners inside the crown)
+                        opt = np.nonzero(mat == mats["opacity"])[0]
+                        hvv = P[tri[opt]] - cH                                           # (n,3,3)
+                        hr = np.linalg.norm(hvv, axis=2); hd = hvv / hr[..., None]
+                        cs_ = hd.reshape(-1, 3) @ dc[crown_v].T
+                        j_ = cs_.argmax(1); best = cs_.max(1)
+                        inside = ((best > np.cos(np.radians(12))) & (hr.reshape(-1) < rc[crown_v][j_] + 0.004)).reshape(-1, 3)
+                        front_ = hd[..., 2].mean(1) > 0.25                       # over the forehead one corner is enough
+                        kill_hair = sorted({int(me.data.loop_triangles[int(i)].polygon_index) for i in opt[(inside.sum(1) >= 2) | (front_ & (inside.sum(1) >= 1))]})
+                        print("rb_cast: %d hair polygons under the cap removed" % len(kill_hair))
+                    V_ = Vc + cH; T_ = cd["T"]
+                    cuv3 = cd["UV"]                                         # per triangle corner, in the cap's texture
+                    lo = cuv3.reshape(-1, 2).min(0) - 0.004; hi = cuv3.reshape(-1, 2).max(0) + 0.004
+                    U_ = None
+                    print("rb_cast: rocketbox cap scale %.3f (head %.4f / %.4f)" % (sc, Rt, float(cd["R"])))
+                elif ball:
+                    V_, T_, U_ = clothes.ball_cap_core(cH, hp, gap=float(g.get("gap", 0.010)),
+                                                       front_el=float(g.get("front_el", 0.30)),
+                                                       back_el=float(g.get("back_el", -0.06)), lift=float(g.get("lift", 0.013)))
+                else:
+                    V_, T_, U_ = clothes.headwear_core(cH, hp, g["type"], gap=float(g.get("gap", 0.008)),
+                                                       front_el=g.get("front_el"))
+                if g.get("text") and not ball and not rbcap:          # the front panel takes most of the block, so the name is readable
                     cr = U_[:, 1] < 0.5
                     U_ = U_.copy()
                     U_[cr, 0] = np.interp(U_[cr, 0], [0.0, 0.3625, 0.6375, 1.0], [0.0, 0.10, 0.90, 1.0])
                     U_[cr, 1] = np.interp(U_[cr, 1], [0.05, 0.25, 0.48], [0.05, 0.40, 0.48])
                 Wt = np.zeros((len(V_), len(names))); Wt[:, names.index("mixamorig:Head")] = 1
-                pr = {"pos": V_, "tri": T_, "cuv": U_[T_], "W": Wt}
-                for bw in (int(g.get("block", 128)), 128, 64, 32, 16):   # a flat-colour cap needs only a small block
-                    bh = bw
+                pr = {"pos": V_, "tri": T_, "cuv": ((cuv3 - lo) / (hi - lo)) if rbcap else U_[T_], "W": Wt}
+                for bw in [b for b in (512, 384, 256, 192, 128, 64, 32, 16) if b <= int(g.get("block", 128))]:   # a flat-colour cap needs only a small block
+                    bh = bw // 2 if rbcap else bw                # the cap's own texture is twice as wide as high
                     xy = free_rect(ocov, bw + 8, bh + 8)
                     if xy is not None:
                         break
                 if xy is None:
                     raise SystemExit("rb_cast: no free block in the %s atlas for %s" % (akey, g["type"]))
                 x0, y0 = xy[0] + 4, xy[1] + 4
+                print("rb_cast: %s block %dx%d in the %s atlas (%d px)" % (g["type"], bw, bh, akey, OH))
                 ocov[y0 - 4:y0 + bh + 4, x0 - 4:x0 + bw + 4] = True
                 luv = pr["cuv"]
                 pr["cuv"] = np.stack([(x0 + luv[..., 0] * bw) / OH, (y0 + luv[..., 1] * bh) / OH], -1)
@@ -314,7 +358,16 @@ def main(pid):
                 yy, xx = np.mgrid[0:bh, 0:bw]
                 block = np.ones((bh, bw, 3)) * c * (0.92 + 0.08 * np.sin(xx / bw * np.pi * 8) ** 2)[..., None]
                 block[yy > bh * 0.52] *= 0.85            # the brim a little darker
-                if g.get("text"):                        # the store's name on the front panel (u 0.5 = front)
+                if rbcap:
+                    ct = rb_paint.load(os.path.join(HERE, "caps", "ball_cap_color.png"), "RGB")
+                    ct = rb_paint.cap_recolour(ct, c, g)
+                    CH_, CW_ = ct.shape[:2]
+                    crop = ct[int(lo[1] * CH_):int(np.ceil(hi[1] * CH_)), int(lo[0] * CW_):int(np.ceil(hi[0] * CW_))]
+                    from PIL import Image as _I
+                    block = np.asarray(_I.fromarray((np.clip(crop, 0, 1) * 255).astype(np.uint8)).resize((bw, bh), _I.LANCZOS), np.float32) / 255.0
+                elif ball:
+                    block = rb_paint.cap_block(bw, bh, g)
+                elif g.get("text"):                      # the store's name on the front panel (u 0.5 = front)
                     r = g.get("text_rect", [0.14, 0.10, 0.86, 0.37])
                     tx0, ty0, tx1, ty1 = int(r[0] * bw), int(r[1] * bh), int(r[2] * bw), int(r[3] * bh)
                     block[ty0:ty1, tx0:tx1] = rb_paint.letter_block(block[ty0:ty1, tx0:tx1], {
@@ -367,7 +420,8 @@ def main(pid):
         def half(a):
             h, w = a.shape[0] // 2 * 2, a.shape[1] // 2 * 2
             return a[:h, :w].reshape(h // 2, 2, w // 2, 2, -1).mean((1, 3))
-        writes = [((half(a) if k in ("head", "opacity") and a.shape[0] > 512 else a), k, m_, n_) for a, k, m_, n_ in writes]
+        keep_op = any(g_.get("style") == "rocketbox" for g_ in data.get("garments", []))     # the cap's cloth lives in the hair atlas
+        writes = [((half(a) if k in ("head", "opacity") and a.shape[0] > 512 and not (k == "opacity" and keep_op) else a), k, m_, n_) for a, k, m_, n_ in writes]
         for m_ in me.data.materials:
             nt = m_.node_tree
             for nd in [x for x in nt.nodes if x.type == "NORMAL_MAP"]:
@@ -400,6 +454,10 @@ def main(pid):
     me.data.update()
 
     # ---- generated pieces into the body: one mesh, opacity material, skinned like the shirt under them
+    if kill_hair:
+        bmk = bmesh.new(); bmk.from_mesh(me.data); bmk.faces.ensure_lookup_table()
+        bmesh.ops.delete(bmk, geom=[bmk.faces[i] for i in kill_hair], context="FACES")
+        bmk.to_mesh(me.data); bmk.free(); me.data.update()
     if extra:
         ob = add_pieces(extra, me, arm, names, mats[akey])
     # ---- split: face (head + hair/lash surfaces, with morphs) and body (no morphs)

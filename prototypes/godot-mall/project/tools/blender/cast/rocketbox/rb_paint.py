@@ -277,7 +277,154 @@ def letter_block(a, spec):
         m = m.transpose(Image.FLIP_LEFT_RIGHT)
     if spec.get("flip_y"):
         m = m.transpose(Image.FLIP_TOP_BOTTOM)
-    k = (np.asarray(m, np.float32) / 255.0 * float(spec.get("alpha", 0.95)))[..., None]
+    k = np.asarray(m, np.float32) / 255.0 * float(spec.get("alpha", 0.95))
+    if spec.get("print", True):
+        # screen-printed ink: the weave shows through a little and the ink has worn thin in specks
+        rs = np.random.RandomState(11)
+        yy, xx = np.mgrid[0:h, 0:w]
+        k = k * (0.90 + 0.06 * np.sin(xx * 2.4) * np.sin(yy * 2.4)) * np.where(rs.rand(h, w) < 0.035, 0.55, 1.0)
+    k = k[..., None]
     L = lum(a); ref = max(float(np.percentile(L, 70)), 1e-3)
     shade = np.clip(0.75 + 0.25 * L / ref, 0.6, 1.1)[..., None]
     return a * (1 - k) + hexrgb(spec.get("color", "#ffffff"))[None, None] * shade * k
+
+
+# ---- a ball cap's texture (clothes.ball_cap_core's UV layout) -------------------------------------------------------
+def cap_block(bw, bh, spec):
+    """(bh, bw, 3) texture for clothes.ball_cap_core: twill cloth, six panel seams with stitching, eyelets, a
+    sweatband, a stitched bill with a darker underside, and the store's name embroidered on the front panels.
+    spec: color, text (\\n = lines), text_color, bill_color, under_color, flip_x, flip_y."""
+    import math
+    from PIL import ImageDraw, ImageFont, ImageFilter
+    import clothes
+    col = hexrgb(spec.get("color", "#202020"))
+    rs = np.random.RandomState(7)
+    yy, xx = np.mgrid[0:bh, 0:bw].astype(np.float32)
+    u = (xx + 0.5) / bw; v = (yy + 0.5) / bh
+    tw = 0.955 + 0.045 * np.sin((xx + yy) * 2.2) + rs.normal(0, 0.012, (bh, bw))          # twill + grain
+    img = np.ones((bh, bw, 3), np.float32) * col * tw[..., None]
+    crown = v < clothes.CAP_RIM_V + 0.05
+    t = clothes.cap_t(v)
+    shade = np.where(crown, 0.86 + 0.20 * t ** 0.7, 1.0)
+    # panel seams (front centre, +-60, +-120, back) with a stitch row either side
+    sk = np.ones((bh, bw), np.float32)
+    for deg in (-180, -120, -60, 0, 60, 120, 180):
+        xs = float(clothes.cap_u(math.radians(deg))) * bw
+        dx = np.abs(xx + 0.5 - xs)
+        sk = np.where(crown & (dx < 0.9), 0.74, sk)
+        st = crown & (np.abs(dx - 2.6) < 0.6) & ((yy % 5) < 3)
+        sk = np.where(st, 1.16, sk)
+        sk = np.where(crown & (dx >= 0.9) & (dx < 4.5) & ~st, sk * 0.96, sk)               # the seam's shallow ridge
+    # eyelets in each panel
+    for deg in (-150, -90, -30, 30, 90, 150):
+        xs = float(clothes.cap_u(math.radians(deg))) * bw
+        ys = float(clothes.cap_v(0.70)) * bh
+        rr = np.hypot(xx + 0.5 - xs, yy + 0.5 - ys)
+        sk = np.where(rr < 1.6, 0.35, np.where(rr < 3.0, 1.18, sk))
+    # the sweatband edge
+    band = (v > clothes.CAP_RIM_V - 0.02) & (v < clothes.CAP_RIM_V + 0.05)
+    sk = np.where(band, sk * 0.88, sk)
+    sk = np.where((np.abs(v - (clothes.CAP_RIM_V - 0.03)) * bh < 0.6) & ((xx % 5) < 3), 1.14, sk)
+    # the bill: rows of stitching that follow its edge; the underside darker
+    bill = v > 0.645
+    s = np.clip((v - 0.66) / 0.31, 0, 1)
+    for s0 in (0.30, 0.48, 0.66, 0.84):
+        sk = np.where(bill & (np.abs(s - s0) * 0.31 * bh < 0.6) & ((xx % 5) < 3), 1.15, sk)
+    sk = np.where(bill & (s > 0.955), 0.80, sk)
+    bcol = hexrgb(spec["bill_color"]) if spec.get("bill_color") else col
+    ucol = hexrgb(spec["under_color"]) if spec.get("under_color") else bcol * 0.62
+    img = np.where((bill & (u < 0.5))[..., None], bcol * tw[..., None], img)
+    img = np.where((bill & (u >= 0.5))[..., None], ucol * tw[..., None], img)
+    img = img * (sk * shade)[..., None]
+    if spec.get("text"):
+        # embroidered: a raised look (a soft shadow below-right, a light edge above-left) and thread hatching
+        x0, x1 = int(float(clothes.cap_u(math.radians(-40))) * bw), int(float(clothes.cap_u(math.radians(40))) * bw)
+        vt = lambda tt: float(clothes.cap_v(tt)) * bh
+        y0, y1 = int(vt(float(spec.get('text_t1', 0.40)))), int(vt(float(spec.get('text_t0', 0.07))))
+        w, h = x1 - x0, y1 - y0
+        Sx = 4
+        m = Image.new("L", (w * Sx, h * Sx), 0); d = ImageDraw.Draw(m)
+        lines = spec["text"].split("\n"); size = h * Sx
+        while size > 4:
+            f = ImageFont.truetype(spec.get("font", FONT), size)
+            bb = [d.textbbox((0, 0), ln, font=f) for ln in lines]
+            twd = max(b[2] - b[0] for b in bb); lh = int(size * 1.05)
+            if twd <= w * Sx * 0.96 and lh * len(lines) <= h * Sx:
+                break
+            size = int(size * 0.94)
+        y = (h * Sx - lh * len(lines)) // 2
+        for ln, b in zip(lines, bb):
+            d.text(((w * Sx - (b[2] - b[0])) // 2 - b[0], y - b[1] + (lh - (b[3] - b[1])) // 2), ln, fill=255, font=f)
+            y += lh
+        m = m.resize((w, h), Image.LANCZOS)
+        if spec.get("flip_x"): m = m.transpose(Image.FLIP_LEFT_RIGHT)
+        if spec.get("flip_y"): m = m.transpose(Image.FLIP_TOP_BOTTOM)
+        k = np.asarray(m, np.float32) / 255.0
+        sh = np.asarray(m.filter(ImageFilter.GaussianBlur(1.2)), np.float32) / 255.0
+        sgn = -1 if spec.get("flip_y") else 1
+        sh = np.roll(np.roll(sh, sgn, 0), 1, 1)
+        sub = img[y0:y1, x0:x1]
+        sub = sub * (1 - 0.45 * np.clip(sh - k, 0, 1))[..., None]
+        hatch = 0.93 + 0.07 * np.sin((xx[y0:y1, x0:x1] - yy[y0:y1, x0:x1]) * 2.6)
+        edge = np.clip(k - np.roll(np.roll(k, sgn, 0), 1, 1), 0, 1)
+        tc = hexrgb(spec.get("text_color", "#ffffff"))[None, None] * (hatch * (0.90 + 0.25 * edge))[..., None]
+        img[y0:y1, x0:x1] = sub * (1 - k[..., None]) + tc * k[..., None]
+    return np.clip(img, 0, 1)
+
+
+def embroider(sub, spec):
+    """The name stitched onto the cloth block sub (h,w,3): raised (a soft shadow below-right, a light edge
+    above-left) with thread hatching. spec: text (\\n = lines), text_color, font."""
+    from PIL import ImageDraw, ImageFont, ImageFilter
+    h, w = sub.shape[:2]
+    Sx = 4
+    m = Image.new("L", (w * Sx, h * Sx), 0); d = ImageDraw.Draw(m)
+    lines = spec["text"].split("\n"); size = h * Sx
+    while size > 4:
+        f = ImageFont.truetype(spec.get("font", FONT), size)
+        bb = [d.textbbox((0, 0), ln, font=f) for ln in lines]
+        twd = max(b[2] - b[0] for b in bb); lh = int(size * 1.05)
+        if twd <= w * Sx * 0.96 and lh * len(lines) <= h * Sx:
+            break
+        size = int(size * 0.94)
+    y = (h * Sx - lh * len(lines)) // 2
+    for ln, b in zip(lines, bb):
+        d.text(((w * Sx - (b[2] - b[0])) // 2 - b[0], y - b[1] + (lh - (b[3] - b[1])) // 2), ln, fill=255, font=f)
+        y += lh
+    m = m.resize((w, h), Image.LANCZOS)
+    k = np.asarray(m, np.float32) / 255.0
+    sh = np.asarray(m.filter(ImageFilter.GaussianBlur(max(1.0, h / 60.0))), np.float32) / 255.0
+    o = max(1, h // 50)
+    sh = np.roll(np.roll(sh, o, 0), o, 1)
+    yy, xx = np.mgrid[0:h, 0:w]
+    out = sub * (1 - 0.5 * np.clip(sh - k, 0, 1))[..., None]
+    hatch = 0.93 + 0.07 * np.sin((xx - yy) * (2.6 * 96.0 / max(h, 24)) + 0.0)
+    edge = np.clip(k - np.roll(np.roll(k, o, 0), o, 1), 0, 1)
+    tc = hexrgb(spec.get("text_color", "#ffffff"))[None, None] * (hatch * (0.90 + 0.22 * edge))[..., None]
+    return out * (1 - k[..., None]) + tc * k[..., None]
+
+
+def cap_recolour(tex, colour, spec):
+    """Rocketbox's ball cap texture (black cloth, a SECURITY label) -> the store's cap: the cloth's own light and
+    weave kept, tinted to colour; the label gone; the name embroidered across the two front panels.
+    tex (H,W,3) 0..1; returns the same size."""
+    H, W = tex.shape[:2]
+    L = tex.mean(-1)
+    cov = L > 0.004
+    ref = float(np.median(L[cov]))
+    # the label away: its box takes the cloth around it
+    x0, y0, x1, y1 = int(0.525 * W), int(0.748 * H), int(0.682 * W), int(0.836 * H)
+    Lr = L.copy()
+    rs = np.random.RandomState(5)
+    patch = L[y0:y1, x0 - (x1 - x0):x0]                      # the cloth just left of the label
+    Lr[y0:y1, x0:x1] = patch[:, ::-1][:, :x1 - x0] if patch.shape[1] >= x1 - x0 else ref
+    g = np.clip(Lr / ref, 0.62, 1.22) ** 0.7
+    out = colour[None, None] * g[..., None]
+    out = np.where(cov[..., None], out, colour[None, None] * 0.9)      # no black bleeding in from the padding
+    if spec.get("under_color"):
+        pass
+    if spec.get("text"):
+        r = spec.get("text_rect", [0.487, 0.705, 0.72, 0.845])
+        tx0, ty0, tx1, ty1 = int(r[0] * W), int(r[1] * H), int(r[2] * W), int(r[3] * H)
+        out[ty0:ty1, tx0:tx1] = embroider(out[ty0:ty1, tx0:tx1], spec)
+    return np.clip(out, 0, 1)

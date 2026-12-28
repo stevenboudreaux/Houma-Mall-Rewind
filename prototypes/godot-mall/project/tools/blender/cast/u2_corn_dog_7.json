@@ -39,7 +39,7 @@
   "map": [
    {
     "from": "#3a5580",
-    "to": "#C8281E",
+    "to": "#1B3585",
     "uv": [
      [
       0.32,
@@ -86,9 +86,9 @@
   {
    "text": "CORN DOG 7",
    "rect": [
-    0.4,
+    0.405,
     0.55,
-    0.6,
+    0.595,
     0.605
    ],
    "color": "#F6DC2C"
@@ -97,13 +97,12 @@
  "garments": [
   {
    "type": "cap",
-   "color": "#C8281E",
-   "block": 256,
+   "style": "rocketbox",
+   "color": "#1B3585",
+   "block": 512,
    "text": "CORN DOG 7",
    "text_color": "#F6DC2C",
-   "over_hair": true,
-   "front_el": -0.02,
-   "flip_y": true
+   "over_hair": false
   }
  ],
  "body_px": 2048

@@ -39,7 +39,7 @@
   "map": [
    {
     "from": "#909088",
-    "to": "#1F3FA8",
+    "to": "#1A6B3C",
     "uv": [
      [
       0.335,
@@ -85,14 +85,12 @@
  "garments": [
   {
    "type": "cap",
-   "color": "#1F3FA8",
-   "block": 256,
+   "style": "rocketbox",
+   "color": "#1A6B3C",
+   "block": 512,
    "text": "POCKET\nCHANGE",
-   "text_color": "#f2f2f2",
-   "over_hair": false,
-   "front_el": -0.02,
-   "flip_y": true,
-   "gap": 0.014
+   "text_color": "#f4f4f0",
+   "over_hair": false
   }
  ],
  "body_px": 2048

@@ -552,3 +552,107 @@ def headwear_core(c, hp, kind, gap=0.010, front_el=None):
     V = np.concatenate([V, V]); U = np.array(U + U)
     T = np.concatenate([T, T[:, ::-1] + nV])
     return V, T, U
+
+
+# ---- a ball cap (Dec 28 2026, Steven: "go back to the drawing board on hat creation ... more realistic") -------------
+CAP_BILL_A = math.radians(58)          # the bill spans +-58 deg of the front
+CAP_RIM_V, CAP_TOP_V = 0.60, 0.03      # crown UV: v at the rim and at the button
+
+
+def cap_u(a):
+    """Crown UV u from the azimuth a (-pi..pi, 0 = front): the front half takes 72 % of the width."""
+    return np.interp(np.asarray(a) / math.pi, [-1.0, -1 / 3, 1 / 3, 1.0], [0.0, 0.10, 0.90, 1.0])
+
+
+def cap_v(t):
+    """Crown UV v from the height t (0 rim .. 1 button): the lower 45 % (where the name is) takes most of it."""
+    return np.interp(np.asarray(t), [0.0, 0.45, 1.0], [CAP_RIM_V, 0.15, CAP_TOP_V])
+
+
+def cap_t(v):
+    return np.interp(np.asarray(v), [CAP_TOP_V, 0.15, CAP_RIM_V], [1.0, 0.45, 0.0])
+
+
+def ball_cap_core(c, hp, gap=0.006, front_el=0.22, back_el=-0.16, lift=0.012):
+    """A six-panel ball cap around the head points hp seen from the head centre c (x right, y up, z front):
+    a smooth crown that stands a little off the forehead (a structured front), a rim lip, a button, and a
+    curved bill with an underside. Returns (V, T, U); U: crown u = cap_u(azimuth), v CAP_RIM_V (rim) ->
+    CAP_TOP_V (button); bill top u 0.03-0.47, underside u 0.53-0.97, v 0.66 (head) - 0.97 (edge)."""
+    nseg, N = 48, 9
+    az = np.linspace(-math.pi, math.pi, nseg + 1)
+    fw = ((np.cos(az) + 1) / 2)
+    el0 = back_el + (front_el - back_el) * fw
+    ts = np.linspace(0, 1, N + 1)
+    D = np.zeros((N + 1, nseg + 1, 3)); R = np.zeros((N + 1, nseg + 1))
+    v = hp - c; r = np.linalg.norm(v, axis=1); u = v / r[:, None]
+    for i, t in enumerate(ts):
+        el = el0 + (math.pi / 2 - el0) * t
+        D[i] = np.stack([np.sin(az) * np.cos(el), np.sin(el), np.cos(az) * np.cos(el)], -1)
+        cs = D[i] @ u.T
+        k = np.argsort(-cs, axis=1)[:, :8]
+        R[i] = np.sort(np.take_along_axis(np.broadcast_to(r, cs.shape), k, 1), 1)[:, -4:].mean(1)   # the outer near points
+    R = 0.5 * (R + R[:, ::-1])                                                     # a cap is symmetric
+    ker = np.array([1, 2, 3, 4, 3, 2, 1], float); ker /= ker.sum()
+    for i in range(N + 1):                                                         # smooth round the head
+        ring = R[i, :-1]; pad = np.concatenate([ring[-3:], ring, ring[:3]])
+        sm = np.convolve(pad, ker, "valid")
+        R[i, :-1] = np.maximum(sm, ring - 0.002); R[i, -1] = R[i, 0]
+    R[-1] = R[-1].max()
+    Rs = R.copy()
+    for i in range(1, N):                                                          # and up the crown
+        Rs[i] = np.maximum(R[i], 0.25 * R[i - 1] + 0.5 * R[i] + 0.25 * R[i + 1])
+    Rc = Rs + gap + (lift * fw ** 1.5 + 0.001)[None, :] * np.sin(math.pi * ts ** 0.7)[:, None] ** 0.8
+    V = []; U = []
+    lipP = c + D[0] * (Rc[0] - 0.007)[:, None] + np.array([0, -0.003, 0])          # the rim folds under (sweatband)
+    V += list(lipP); U += [[float(cap_u(a)), CAP_RIM_V + 0.035] for a in az]
+    for i, t in enumerate(ts):
+        V += list(c + D[i] * Rc[i][:, None])
+        U += [[float(cap_u(a)), float(cap_v(t))] for a in az]
+    T = list(grid_tris(N + 2, nseg + 1))
+    V = np.array(V); T = orient_out(V, np.array(T, np.int64), c)
+    T = list(T); V = list(V)
+    rim = np.array(V[(nseg + 1):(nseg + 1) * 2])
+    apex = np.array(V[-1])
+    # the button
+    nb = 10; b0 = len(V)
+    for rr, hh in ((0.0085, 0.0005), (0.0075, 0.0045)):
+        for j in range(nb):
+            a = 2 * math.pi * j / nb
+            V.append(apex + np.array([math.sin(a) * rr, hh, math.cos(a) * rr])); U.append([0.5 + 0.01 * math.sin(a), CAP_TOP_V - 0.012])
+    V.append(apex + np.array([0, 0.0055, 0])); U.append([0.5, CAP_TOP_V - 0.02]); ctr = len(V) - 1
+    for j in range(nb):
+        j2 = (j + 1) % nb
+        T += [[b0 + j, b0 + j2, b0 + nb + j], [b0 + j2, b0 + nb + j2, b0 + nb + j], [b0 + nb + j, b0 + nb + j2, ctr]]
+    # the bill
+    fi = np.nonzero(np.abs(az) <= CAP_BILL_A + 1e-6)[0]
+    S = 6; ss = np.linspace(0, 1, S)
+    top0 = len(V)
+    for k in fi:
+        q = az[k] / CAP_BILL_A
+        p = rim[k] + np.array([0, 0.001, 0])
+        d = p - c; d[1] = 0; d /= np.linalg.norm(d)
+        f = 0.4 * d + 0.6 * np.array([0, 0, 1.0]); f /= np.linalg.norm(f)
+        L = 0.086 * max(1 - q * q, 0.0) ** 0.6
+        for s in ss:
+            y = -0.22 * L * s - 0.007 * s * s - 0.014 * q * q * (0.3 + 0.7 * s)                   # tips down, sides droop
+            V.append(p + f * L * s + np.array([0, y, 0]))
+            U.append([0.03 + 0.44 * (q + 1) / 2, 0.66 + 0.31 * s])
+    nc = len(fi)
+    bot0 = len(V)
+    for i in range(nc * S):
+        V.append(np.array(V[top0 + i]) + np.array([0, -0.0035, 0])); U.append([U[top0 + i][0] + 0.5, U[top0 + i][1]])
+    for a_ in range(nc - 1):
+        for b_ in range(S - 1):
+            i0 = a_ * S + b_; i1 = i0 + S
+            for base, flip in ((top0, False), (bot0, True)):
+                q1 = [base + i0, base + i0 + 1, base + i1]; q2 = [base + i1, base + i0 + 1, base + i1 + 1]
+                for tri in (q1, q2):
+                    n = np.cross(np.array(V[tri[1]]) - np.array(V[tri[0]]), np.array(V[tri[2]]) - np.array(V[tri[0]]))
+                    if (n[1] < 0) != flip:
+                        tri = tri[::-1]
+                    T.append(tri)
+    # the bill's edge: a strip joining top and underside along the outer row and the two ends
+    edge = [a_ * S + (S - 1) for a_ in range(nc)]
+    for e0, e1 in zip(edge[:-1], edge[1:]):
+        T += [[top0 + e0, bot0 + e0, top0 + e1], [top0 + e1, bot0 + e0, bot0 + e1]]
+    return np.array(V), np.array(T, np.int64), np.array(U)
