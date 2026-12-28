@@ -23,7 +23,10 @@
 ## on a 0.036 ball at the cabinet's top edge.
 extends RefCounted
 
-const G := "directory"
+## The mesh group. Each wing's gets its own name (place()): scripts/wing_stream.gd takes same-named meshes
+## with equal vertex counts in two wings for one shared part and hides the second, and two wings with as
+## many kiosks each have exactly that (Dec 28 2026: Dillard's sign was gone when seen from wing 1).
+static var G := "directory"
 const DATA := "res://tools/stores/directory/directory_data.json"
 
 const PLINTH_W := 1.26
@@ -46,6 +49,7 @@ const CROWN_D := 0.10
 static func place(b) -> Array:
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(DATA))
 	var y := str(b.YEAR)
+	G = "dir_wing%d" % b.WING
 	var centers := []
 	var k := 0
 	for kd in data.get(y, {}).get("kiosks", []):

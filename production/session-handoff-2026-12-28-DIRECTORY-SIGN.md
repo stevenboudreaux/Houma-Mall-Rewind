@@ -27,3 +27,13 @@ but areound here in depth", with a circle on the Dillard's court floor in a scre
 ## Local copy
 - Browser copy: installed with `local-patch/directory/apply_directory.py`. Mac app: handed to its thread, for the next
   time the app is closed.
+
+## Round 2 (Dec 28, Steven: "sign isn't visible from a distance also make sure it's completely centered")
+- Cause: `scripts/wing_stream.gd` hides a mesh in the second wing when an equally named one in the first has the same
+  material and vertex count. Wings 1 and 2 have equal `dyn_directory` meshes, so from wing 1 the wing 2 directories were
+  hidden (Dillard's and JCPenney), and from wing 2 the wing 1 ones; in 2026 too. Older than the move.
+- Fix: `kiosk.gd` names the mesh per wing. Locally: `apply_directory_far.py` renames the node in `w2` and `w2y26`.
+- Centring: Dillard's sign, fascia, opening and glass have their middle at x = -4.00; the sign is at x = -4.00. No move.
+- Checked: whole mall loaded, both years, home wing 1 and 2: no directory part hidden (before: 11 or 12 of 12).
+- Same cause, not fixed here: a few 1990s surfaces in `a2_shell` (md_black) and `misc` (4, one of them bronze) also match
+  by count at different places in wings 1 and 2.

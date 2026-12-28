@@ -148,6 +148,12 @@ A single-sided totem: the backs are plain cream (IMG_4484 f068).
   Dillard's front and of H8 and H4 (−10 to 2), z is the depth he circled, solved from his screenshot. It still faces
   north. 1990s only, wing 2 only, built dynamic: no rebake. No fixture is within 7.5 m of the new spot.
   `data/directory_twins.json` carries the same position; `tools/qa/menu_unit_test.gd` checks it.
+- **Kiosks seen from the other wing (Steven, Dec 28 2026: "sign isn't visible from a distance"):** with both mall wings
+  in, the streamer hid 11 of the 12 parts of the kiosks in the wing you were not in (all 12 in 2026). Wings 1 and 2
+  each had a mesh `dyn_directory` with equal vertex counts, which it reads as one shared part. The mesh is now named
+  per wing (`dyn_dir_wing1`, `dyn_dir_wing2`).
+- **Kiosk 4's centring, measured:** Dillard's sign, fascia, wall opening and glass front all have their middle at
+  x = −4.00, and so does the kiosk.
 - Benches and planters keep 7.5 m away from each kiosk (the build's `avoid` list).
 
 ## Reading the directory (scripts/directory_ui.gd)
