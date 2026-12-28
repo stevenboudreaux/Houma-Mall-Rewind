@@ -398,7 +398,7 @@ to z 46.5 shuts them out of the store. Re-check both sides when the car or those
 gone stops with an error in the build log.
 
 **Kay-Bee (Dec 28):** `boxes` for wing 1: the yellow display, the sunglasses spinner, the die-cast end cap and the two
-carton stacks by the back door. Everything else in the rebuild stands on the old blocks. The door to the basement is
+carton stacks by the back door, and last the PlayStation kiosk (-11.5, -52.45; Steven may move it). Everything else in the rebuild stands on the old blocks. The door to the basement is
 the brown stockroom door in the back wall, right-hand corner, under the EXIT sign; `stockrooms.local.gd` `KB_DOOR`
 (x -34.3..-33.35, z -57.0..-56.1) opens it when you walk into it with 1,000 tickets. Keep the floor between the
 cartons clear. That script is only in the local builds, not in the repo.
