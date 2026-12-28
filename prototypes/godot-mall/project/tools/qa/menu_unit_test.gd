@@ -93,6 +93,8 @@ func _initialize() -> void:
 	_check(tw.found and tw.known and int(tw.wing) == 1, "the H2 kiosk's twin in 1995, wing 1")
 	tw = Trip.twin(1995, 26.5, 0.0)
 	_check(tw.found and not tw.known, "the main entrance kiosk (1995 only) has no twin: the same spot, a guess")
+	tw = Trip.twin(1995, -4.0, 61.75)
+	_check(tw.found and not tw.known and int(tw.wing) == 2, "the Dillard's court kiosk (1995 only), in line with Dillard's entrance: the same spot in 2026, wing 2")
 	var ld: Dictionary = Trip.landing(Trip.twin(1995, -142.0, 71.5), -142.0, 71.5, -141.7, 73.1, 0.3)
 	_check(is_equal_approx(ld.x, -141.7) and is_equal_approx(ld.z, 73.1) and is_equal_approx(ld.yaw, 0.3), "a twin facing the same way: the same spot and facing")
 	var turned := {"known": true, "x": 10.0, "z": 0.0, "face": Vector2(1, 0), "here_face": Vector2(0, 1)}

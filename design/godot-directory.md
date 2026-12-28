@@ -123,7 +123,7 @@ A single-sided totem: the backs are plain cream (IMG_4484 f068).
 | 1 | H2 north end, just south of the Sears / Lynn's court: (−3.0, −82.5) | north, toward the court | filmed | guess: same spot | IMG_4408 50–72 s; IMG_4413 f010 (from inside Lynn's); back IMG_4484 f068 |
 | 2 | Top of H6 where it meets the JCPenney court, behind the kiddie carousel: (−142.0, 71.5) | south, down H6 | filmed | guess: same spot | IMG_4461 8–16 s; back IMG_4459 f006 |
 | 3 | H3, the main entrance hall, by Mitchell's Formal Wear and Laser Copies, **in the centre of the corridor**: (26.5, 0.0) | east, down the corridor toward the doors | — | Steven, Nov 11 (centre); the spot along the hall is a guess | `wsWOOL-kiosk-*-unbaked.jpg` |
-| 4 | C3, the Dillard's court: (−15.0, 69.5) | north, up H4 | — | guess | none |
+| 4 | C3, the Dillard's court, in line with the middle of the Dillard's entrance: (−4.0, 61.75) | north, up H4 | — | Steven, Dec 28 | his marked-up screenshot |
 
 - **Wings:** kiosks 1 and 3 are in Wing 1; kiosks 2 and 4 are in Wing 2.
 - **The 1995 kiosks:** the fan finial matches the 1994 logo, so the cabinets plausibly date from
@@ -143,6 +143,11 @@ A single-sided totem: the backs are plain cream (IMG_4484 f068).
     kiosk still starts; `tools/qa/menu_unit_test.gd` follows.
   - Checks: `ui_test.gd -- wing1.tscn mitch 26.5,0` (new third argument: open the kiosk standing at x,z; it must be
     there, with free floor in front and in reach), `kiosk_test.gd` both years.
+- **Kiosk 4 moved (Steven, Dec 28 2026):** it stood at (−15.0, 69.5), in front of Gryder's. He asked for it closer to
+  a spot he circled in the court, centred on the Dillard's entrance: x is the middle of
+  Dillard's front and of H8 and H4 (−10 to 2), z is the depth he circled, solved from his screenshot. It still faces
+  north. 1990s only, wing 2 only, built dynamic: no rebake. No fixture is within 7.5 m of the new spot.
+  `data/directory_twins.json` carries the same position; `tools/qa/menu_unit_test.gd` checks it.
 - Benches and planters keep 7.5 m away from each kiosk (the build's `avoid` list).
 
 ## Reading the directory (scripts/directory_ui.gd)
