@@ -41,6 +41,13 @@
   fixtures, none went inside one. Shoppers still go in. Clothes on the round tee rack stick out about 0.3 m past its box.
 - Goes in with the sp*2026 pieces, not before.
 
+## Added Dec 29: Sound Shop and Blockbuster Music (1990s)
+- New boxes for both; Blockbuster can now be entered. See `design/godot-wings.md`.
+- The real player walked in, all the way round both and out; 451 walks at the boxes, none went inside one; no way from
+  Blockbuster into its neighbours. Shoppers go into both. Tightest: 1.75 m.
+- Goes in with the music store pieces, not before. A local-build patch with the same change is in the project files.
+- `tools/make_layout_2026.py` was not re-run: its 2026 layout is unchanged.
+
 ## Known limits
 - 2026 interactables were checked on a slightly larger earlier version of the list, not re-run on the final one.
 - Shoppers no longer enter Mitchell's, Optical Outlet and Concepts (1990s). Their own doors are too tight on the

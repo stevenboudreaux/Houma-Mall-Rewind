@@ -89,6 +89,9 @@ OPEN = {
     # faces west): the sales floor to 26 m (x 149-161); the stock room behind (x 162) stays shut
     "s4": [(149, 161, 125, 132)],
     "s2": [(129, 162, 140, 158)],
+    # Blockbuster Music (s52, tiles x 89-92, y 130-134, faces north; Dec 29 2026): the whole room. Its side and
+    # back walls are obstacles in tools/store_walls.json ("boxes")
+    "s52": [(89, 92, 130, 134)],
 }
 
 

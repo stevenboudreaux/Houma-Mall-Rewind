@@ -405,3 +405,7 @@ cartons clear. That script is only in the local builds, not in the repo.
 
 **Spencer's 2026 (Dec 28):** `swap` takes the 14 Nov 4 fixture boxes out of `w2y26` and `boxes` puts 19 new ones in, for
 the 14 sp*2026 pieces. Bake them together, or the walls will be invisible.
+
+**Sound Shop and Blockbuster Music, 1990s (Dec 29):** `swap` and `boxes` for `w1` and `w2`, to go with the music store
+pieces. Blockbuster was closed: `tools/open_interiors.py` now opens it (s52), and five of its boxes are its front, side
+and back walls. Without those it is open to the stores beside it.
