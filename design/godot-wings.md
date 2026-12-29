@@ -409,3 +409,6 @@ the 14 sp*2026 pieces. Bake them together, or the walls will be invisible.
 **Sound Shop and Blockbuster Music, 1990s (Dec 29):** `swap` and `boxes` for `w1` and `w2`, to go with the music store
 pieces. Blockbuster was closed: `tools/open_interiors.py` now opens it (s52), and five of its boxes are its front, side
 and back walls. Without those it is open to the stores beside it.
+
+**Kay-Bee front displays (Dec 29):** six displays moved to open both front paths. `swap` takes out the old spots of four
+(ring, Tonka, oven, Barbie stacks); `boxes` holds all six new ones. These two lists and the displays go in together.

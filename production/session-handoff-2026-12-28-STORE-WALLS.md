@@ -48,6 +48,12 @@
 - Goes in with the music store pieces, not before. A local-build patch with the same change is in the project files.
 - `tools/make_layout_2026.py` was not re-run: its 2026 layout is unchanged.
 
+## Added Dec 29: Kay-Bee front displays moved
+- The real player walks straight in down both sides, round the island and up to the kiosk; 274 walks at the displays,
+  none went inside one. Shoppers still only stop at its window, as before.
+- The Mac app thread put its own boxes in the app; the spinner's old post at (-11.25, -55.95) was left there and was
+  reported to that thread. The browser copy does not have this change yet.
+
 ## Known limits
 - 2026 interactables were checked on a slightly larger earlier version of the list, not re-run on the final one.
 - Shoppers no longer enter Mitchell's, Optical Outlet and Concepts (1990s). Their own doors are too tight on the
