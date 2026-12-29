@@ -7,6 +7,11 @@
 ##      L_skin = Gt(p)⁻¹ · Gs(p) · L_clip · Gs(b)⁻¹ · Gt(b)
 ##    (G = global rest rotation, s = clip skeleton, t = this skin): the same motion relative to
 ##    each skeleton's own T-pose. The hips' position is scaled by the skins' hips-height ratio.
+##    The library is written for the Rocketbox layout: thighs under the first spine bone, shoulders
+##    under the neck (LIB_PARENT; tools/npc/fix_clip_parents.gd brings the Mixamo clips to it). A
+##    skin that hangs those bones one level up (Mixamo: thighs under the hips, shoulders under the
+##    upper spine, beside the bone the library names) first gets that bone's clip rotation folded
+##    in, so the thighs do not lose the lower spine's bend and the arms the neck's.
 ## 2. Hands (optional): two-bone arm IK to world targets (an arcade panel's stick and buttons),
 ##    offset by the clip's own hand motion around its running average, so the fingers and wrists
 ##    keep the clip's life while the hands stay on the controls.
@@ -22,6 +27,10 @@ var look := Vector3.INF
 var look_weight := 1.0          # TALK (scripts/npc_look.gd): blends the look in and out of the clip's own head
 var ratio := 1.0
 var _fix := []                  # [bone, A, B]
+var _via := []                  # [bone, the library's parent of it]: siblings in this skin
+## The parent each of these bones has in the clip library (npc/anims.json "parent" overrides).
+const LIB_PARENT := {"mixamorig_LeftUpLeg": "mixamorig_Spine", "mixamorig_RightUpLeg": "mixamorig_Spine",
+	"mixamorig_LeftShoulder": "mixamorig_Neck", "mixamorig_RightShoulder": "mixamorig_Neck"}
 var _hips := -1
 var _avg := {}                  # side -> running mean of the clip's hand position (skeleton space)
 var _bones := {}
@@ -46,6 +55,11 @@ func setup(sk: Skeleton3D, hips_ratio: float) -> void:
 		var B := (gs_b.inverse() * gt_b).normalized()
 		if A.angle_to(Quaternion()) > 0.002 or B.angle_to(Quaternion()) > 0.002:
 			_fix.append([i, A, B])
+	var lp: Dictionary = NpcBody.meta().get("parent", LIB_PARENT)
+	for n in lp:
+		var i := sk.find_bone(n); var j := sk.find_bone(str(lp[n]))
+		if i >= 0 and j >= 0 and sk.get_bone_parent(i) != j and sk.get_bone_parent(i) == sk.get_bone_parent(j):
+			_via.append([i, j])
 
 static func _q(a: Array) -> Quaternion:
 	return Quaternion(float(a[0]), float(a[1]), float(a[2]), float(a[3])).normalized()
@@ -53,6 +67,8 @@ static func _q(a: Array) -> Quaternion:
 func _process_modification() -> void:
 	var sk := get_skeleton()
 	if sk == null: return
+	for v in _via:              # before the retarget below: these are still the clip's own rotations
+		sk.set_bone_pose_rotation(v[0], (sk.get_bone_pose_rotation(v[1]) * sk.get_bone_pose_rotation(v[0])).normalized())
 	for f in _fix:
 		var i: int = f[0]
 		sk.set_bone_pose_rotation(i, (f[1] * sk.get_bone_pose_rotation(i) * f[2]).normalized())
